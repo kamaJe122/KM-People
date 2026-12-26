@@ -21,6 +21,8 @@ class FakeWorkspace : AutoCloseable {
     var powers = setOf("read", "update", "insert", "users"); var full = false
     /** 接下來符合的請求：「做完了但沒回覆」或「還沒做就斷線」 */
     var dropAfter = ""; var dropBefore = ""; var fail = ArrayDeque<Int>()
+    /** 「內容存取」勾了哪些資料庫（名稱 → 代號） */
+    var shared = linkedMapOf("人脈存摺" to DB)
     /** 每次收到請求、處理之前呼叫 */
     var before: (String) -> Unit = {}
     private val socket = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
@@ -95,6 +97,7 @@ class FakeWorkspace : AutoCloseable {
                 val all = pages.values.filter { it.db == seg[1] && !it.trashed }.filter { p -> val n = nameOf(p); t == null || (if (t.has("equals")) n == t.getString("equals") else n.contains(t.getString("contains"))) }
                 list(all.map(::json), b.optString("start_cursor"), b.optInt("page_size", 100))
             }
+            seg[0] == "search" -> { need("read"); list(shared.map { (n, id) -> JSONObject().put("object", "data_source").put("id", id).put("title", JSONArray().put(plainText(n))).put("properties", if (id == DB) JSONObject().apply { schema.forEach { (k, v) -> put(k, v) } } else JSONObject().put("日期", JSONObject())) }, "", 100) }
             seg[0] == "users" -> { need("users"); list(listOf(JSONObject().put("id", "u-1").put("type", "person").put("name", "小編"), JSONObject().put("id", "u-2").put("type", "bot").put("name", "機器人")), "", 100) }
             seg[0] == "pages" && seg.size == 1 && method == "POST" -> {
                 need("insert"); if (this.full) throw Bad(403, "restricted_resource", "limit", JSONObject().put("block_limit", 1000))

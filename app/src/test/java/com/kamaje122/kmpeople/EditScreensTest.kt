@@ -1,5 +1,11 @@
 package com.kamaje122.kmpeople
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInfo
 import android.graphics.Bitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -16,6 +22,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -40,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -140,4 +148,37 @@ class EditScreensTest {
     }
 
     @Test fun `通訊錄和設定都有新增`() { tap("通訊錄"); see("➕ 新增聯絡人"); shot("w16-people"); tap("設定"); tap("Notion 通訊錄"); see("🧩 新增欄位"); shot("w17-settings"); tap("🧩 新增欄位"); see("這一格要填什麼？") }
+
+    // ── 第 2 步：用 KM 行事曆的同一把金鑰 ──
+    private val calendar = "io.github.kamaje122.calwidget"
+    private fun go(t: String) { see(t); ui.onAllNodes(hasText(t, substring = true) and hasClickAction()).onFirst().performScrollTo().performClick(); ui.waitForIdle() }
+    private fun installCalendar(entry: Boolean = true) {
+        val pm = shadowOf(app.packageManager); pm.installPackage(PackageInfo().apply { packageName = calendar; versionName = "3" })
+        fun add(cls: String, f: IntentFilter) { val c = ComponentName(calendar, "$calendar.$cls"); pm.addActivityIfNotPresent(c); pm.addIntentFilterForActivity(c, f) }
+        if (entry) add("WidgetConfigActivity", IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addCategory(Intent.CATEGORY_BROWSABLE); addDataScheme("kmcal"); addDataAuthority("oauthdone", null) })
+        add("MainActivity", IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        shadowOf(app).checkActivities(true)
+    }
+    private fun openSetup() { tap("設定"); tap("Notion 通訊錄"); go("換金鑰或資料庫"); tap("換一把金鑰或資料庫") }
+    private fun copy(t: String) = app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", t))
+
+    @Test fun `有裝 KM 行事曆：打開它、貼上同一把金鑰就連好`() {
+        installCalendar(); openSetup(); see("KM 行事曆用的是同一種 Notion 金鑰"); assertTrue(ui.onAllNodesWithText("做一把鑰匙").fetchSemanticsNodes().isEmpty()); shot("k1-reuse")
+        shadowOf(app).clearNextStartedActivities(); go("打開 KM 行事曆"); shadowOf(app).nextStartedActivity.let { assertEquals("kmcal://oauthdone", it.dataString); assertEquals(calendar, it.`package`); assertEquals(Intent.ACTION_VIEW, it.action) }
+        copy("  ntn_good_token\n"); w.shared = linkedMapOf("工作行事曆" to "ds-cal", "人脈存摺" to FakeWorkspace.DB); go("貼上"); go("檢查"); see("哪一個是通訊錄？"); see("沒有看到通訊錄？"); shot("k2-pick"); tap("👉 人脈存摺"); see("✅ 已連接「人脈存摺」")
+        assertEquals("ntn_good_token", SecretBox.token(app)); assertEquals(FakeWorkspace.DB, app.settings.current.notionDb); assertTrue("金鑰用完要從剪貼簿拿掉", app.getSystemService(ClipboardManager::class.java).primaryClip == null)
+    }
+
+    @Test fun `舊版 KM 行事曆沒有那個入口，就打開它的首頁`() {
+        installCalendar(entry = false); openSetup(); shadowOf(app).clearNextStartedActivities(); go("打開 KM 行事曆"); assertEquals("$calendar.MainActivity", shadowOf(app).nextStartedActivity.component!!.className)
+    }
+
+    @Test fun `沒裝 KM 行事曆：照原本四步，也能切過去`() {
+        openSetup(); see("做一把鑰匙"); shot("k3-fresh"); go("我已經有 KM 行事曆的金鑰"); see("設定中心 → 同步更新"); assertTrue(ui.onAllNodesWithText("打開 KM 行事曆").fetchSemanticsNodes().isEmpty()); shot("k4-notinstalled"); go("沒有金鑰，做一把新的"); see("做一把鑰匙")
+    }
+
+    @Test fun `金鑰看不到任何資料庫、或金鑰不對，都說清楚`() {
+        installCalendar(); openSetup(); w.shared.clear(); copy("ntn_good_token"); go("貼上"); go("檢查"); see("還看不到任何資料庫。到 Notion 打開這把金鑰的連線"); ui.onNodeWithText("還看不到任何資料庫", substring = true).performScrollTo(); shot("k5-none")
+        copy("ntn_wrong_token"); go("貼上"); go("檢查"); see("金鑰不對"); assertEquals("原本的連線還在", "ntn_good_token", SecretBox.token(app))
+    }
 }

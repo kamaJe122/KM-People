@@ -16,6 +16,13 @@ object Phone {
     fun hasAccess(c: Context): Boolean = c.packageName in NotificationManagerCompat.getEnabledListenerPackages(c)
     fun installed(c: Context, p: Platform): Boolean = p.packages.any { pkg -> runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
 
+    private const val KM_CALENDAR = "io.github.kamaje122.calwidget"
+    fun hasCalendar(c: Context): Boolean = runCatching { c.packageManager.getPackageInfo(KM_CALENDAR, 0) }.isSuccess
+
+    /** 打開 KM 行事曆的「同步更新」（金鑰在那一頁）。要用它宣告過的入口，Android 13 以上才不會擋；舊版沒有這個入口就只打開 App。 */
+    fun openCalendarKey(c: Context): Boolean = ReplyHub.start(c, Intent(Intent.ACTION_VIEW, Uri.parse("kmcal://oauthdone")).setPackage(KM_CALENDAR)) ||
+        c.packageManager.getLaunchIntentForPackage(KM_CALENDAR)?.let { ReplyHub.start(c, it) } == true
+
     /** 直接跳到本 App 的通知讀取開關 */
     fun openAccess(c: Context) {
         if (Build.VERSION.SDK_INT >= 30 && ReplyHub.start(c, Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(c, ListenerService::class.java).flattenToString()))) return

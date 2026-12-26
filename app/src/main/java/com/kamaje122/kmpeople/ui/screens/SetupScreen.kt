@@ -158,6 +158,8 @@ private fun NotionStep(vm: MainViewModel) {
     var error by remember { mutableStateOf("") }
     var list by remember { mutableStateOf<List<NotionDb>?>(null) }
     var redo by rememberSaveable { mutableStateOf(false) }
+    val calendar = remember { Phone.hasCalendar(ctx) }
+    var reuse by rememberSaveable { mutableStateOf(calendar) }
 
     fun choose(db: NotionDb) {
         SecretBox.setToken(ctx, token)
@@ -169,7 +171,7 @@ private fun NotionStep(vm: MainViewModel) {
         scope.launch {
             try {
                 val dbs = withContext(Dispatchers.IO) { vm.km.sync.api(token.trim()).databases() }
-                if (dbs.isEmpty()) error = "金鑰是對的，但它還看不到任何資料庫。請做第 3 步：把【人脈存摺】分享給它"
+                if (dbs.isEmpty()) error = "金鑰是對的，但它還看不到任何資料庫。$SHARE"
                 else list = dbs.sortedByDescending(::looksLikeContacts)
             } catch (e: NotionException) { error = e.message!! }
             busy = false
@@ -188,22 +190,8 @@ private fun NotionStep(vm: MainViewModel) {
         KmButton("換一把金鑰或資料庫", { redo = true }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
         return
     }
-    Text("在 Notion 做一把只能打開通訊錄的鑰匙，貼進來就好。只要做一次。")
-    NumberCard(1, "做一把鑰匙") {
-        Text("打開 Notion 開發者頁面，點「建立新連線（Create a new connection）」，名稱填 KM 人脈。")
-        KmButton("打開 Notion 開發者頁面", { Phone.view(ctx, PORTAL) }, Modifier.fillMaxWidth(), "🌐")
-    }
-    NumberCard(2, "三個都打勾") {
-        Text("到「設定（Configuration）」分頁：")
-        Sketch("設定 Configuration", POWERS, ring = 0..2)
-        Text("只想看、不想在 App 裡改的話，只勾第一個也可以。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    NumberCard(3, "只給它看通訊錄") {
-        Text("到「內容存取（Content access）」分頁 → 編輯權限（Edit access），只勾通訊錄：")
-        Sketch("內容存取 Content access", listOf("人脈存摺" to true, "其他頁面" to false), ring = 0..0)
-    }
-    NumberCard(4, "貼上金鑰") {
-        Text("回到「設定（Configuration）」分頁，複製金鑰（API token，ntn_ 開頭），貼到這裡：")
+    // 貼金鑰的地方，兩條路共用
+    val entry: @Composable ColumnScope.() -> Unit = {
         OutlinedTextField(token, { token = it.trim(); error = "" }, Modifier.fillMaxWidth(), label = { Text("Notion 金鑰") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); if (token.length > 10 && !busy) check() }), isError = error.isNotEmpty())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,17 +202,51 @@ private fun NotionStep(vm: MainViewModel) {
         if (error.isNotEmpty()) Text("⚠️ $error", color = MaterialTheme.colorScheme.error)
         Text("金鑰會加密存在這支手機裡，不會傳到 Notion 以外的地方。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (reuse) {
+        Text("KM 行事曆用的是同一種 Notion 金鑰，複製過來就好，不用重做。")
+        NumberCard(1, "複製 KM 行事曆的金鑰") {
+            if (calendar) KmButton("打開 KM 行事曆", { Phone.openCalendarKey(ctx) }, Modifier.fillMaxWidth(), "📅", Tone.FILLED)
+            else Text("打開 KM 行事曆 → 設定中心 → 同步更新")
+            Text("往下找到「Notion 日曆資料庫串接」，照紅框做：")
+            KeySketch()
+        }
+        NumberCard(2, "回來貼上") { entry() }
+        KmButton("沒有金鑰，做一把新的", { reuse = false; error = "" }, Modifier.fillMaxWidth(), "🆕", Tone.OUTLINE)
+    } else {
+        KmButton("我已經有 KM 行事曆的金鑰", { reuse = true; error = "" }, Modifier.fillMaxWidth(), "🔑")
+        Text("在 Notion 做一把只能打開通訊錄的鑰匙，貼進來就好。只要做一次。")
+        NumberCard(1, "做一把鑰匙") {
+            Text("打開 Notion 開發者頁面，點「建立新連線（Create a new connection）」，名稱填 KM 人脈。")
+            KmButton("打開 Notion 開發者頁面", { Phone.view(ctx, PORTAL) }, Modifier.fillMaxWidth(), "🌐")
+        }
+        NumberCard(2, "三個都打勾") {
+            Text("到「設定（Configuration）」分頁：")
+            Sketch("設定 Configuration", POWERS, ring = 0..2)
+            Text("只想看、不想在 App 裡改的話，只勾第一個也可以。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        NumberCard(3, "只給它看通訊錄") {
+            Text("到「內容存取（Content access）」分頁 → 編輯權限（Edit access），只勾通訊錄：")
+            Sketch("內容存取 Content access", listOf("人脈存摺" to true, "其他頁面" to false), ring = 0..0)
+        }
+        NumberCard(4, "貼上金鑰") {
+            Text("回到「設定（Configuration）」分頁，複製金鑰（API token，ntn_ 開頭），貼到這裡：")
+            entry()
+        }
+    }
     list?.let { dbs ->
         AlertDialog(
             onDismissRequest = { list = null }, title = { Text("哪一個是通訊錄？") }, confirmButton = { TextButton({ list = null }) { Text("取消") } },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     dbs.forEachIndexed { i, d -> KmButton(d.name, { choose(d) }, Modifier.fillMaxWidth(), if (i == 0 && looksLikeContacts(d) > 0) "👉" else "📄", if (i == 0 && looksLikeContacts(d) > 0) Tone.FILLED else Tone.TONAL) }
+                    Text("沒有看到通訊錄？$SHARE", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
         )
     }
 }
+
+private const val SHARE = "到 Notion 打開這把金鑰的連線 → 內容存取（Content access）→ 編輯權限（Edit access）→ 勾「人脈存摺」，再回來按一次檢查。"
 
 /** 要能看、能改、能新增，Notion 那邊要打開的三個權限 */
 internal val POWERS = listOf("讀取內容（Read content）" to true, "更新內容（Update content）" to true, "新增內容（Insert content）" to true)
@@ -333,5 +355,20 @@ internal fun Sketch(title: String, rows: List<Pair<String, Boolean>>, ring: IntR
                 Text(if (on) "✅" else "⬜")
             }
         }
+    }
+}
+
+/** KM 行事曆「同步更新」那一頁的示意圖（字和它的畫面一樣）：先點哪裡、再複製哪裡、不要按哪裡。 */
+@Composable
+private fun KeySketch() {
+    val c = MaterialTheme.colorScheme; val red = Color(0xFFE53935); val small = MaterialTheme.typography.labelLarge
+    @Composable fun step(text: String, what: String) = Row(Modifier.border(3.dp, red, RoundedCornerShape(12.dp)).fillMaxWidth().padding(12.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f)); Text(what, color = red, fontWeight = FontWeight.Bold, style = small)
+    }
+    Column(Modifier.fillMaxWidth().border(2.dp, c.outline, RoundedCornerShape(16.dp)).background(c.surface, RoundedCornerShape(16.dp)).padding(12.dp).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Notion 日曆資料庫串接", fontWeight = FontWeight.Bold, style = small)
+        step("Token／權限管理 ▾", "① 點開")
+        step("ntn_••••••••", "② 長按 → 複製")
+        Text("🚫 不要按「中斷」，行事曆會斷線", Modifier.padding(12.dp, 0.dp), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
