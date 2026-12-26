@@ -1,0 +1,161 @@
+package com.kamaje122.kmpeople.core
+
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import com.kamaje122.kmpeople.KmApp
+import com.kamaje122.kmpeople.data.ChatRoom
+import com.kamaje122.kmpeople.data.Message
+import com.kamaje122.kmpeople.data.Person
+import com.kamaje122.kmpeople.data.Platform
+import com.kamaje122.kmpeople.notify.NotificationParser
+import com.kamaje122.kmpeople.notify.Parsed
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
+
+/** 通知檢查頁的一行；只放在記憶體，關掉 App 就沒了。 */
+data class Trace(val at: Long, val platform: Platform, val title: String, val result: String, val ok: Boolean, val styled: Boolean = false)
+
+/** 把通知變成聊天紀錄。全部排隊依序處理，才不會重複記或漏記。 */
+class Recorder(private val app: KmApp) {
+    private class Job(val pkg: String, val n: android.app.Notification, val at: Long)
+    private val queue = Channel<Job>(Channel.UNLIMITED)
+    private val lock = Mutex()
+    private val _traces = MutableStateFlow<List<Trace>>(emptyList())
+    val traces: StateFlow<List<Trace>> = _traces
+    private val dao get() = app.db.dao()
+
+    init {
+        app.scope.launch {
+            for (j in queue) runCatching { record(j.pkg, j.n, j.at) }.onFailure { Log.w("KmPeople", "記錄通知失敗：" + it.javaClass.simpleName) }
+        }
+    }
+
+    fun accept(sbn: StatusBarNotification) {
+        if (Platform.ofPackage(sbn.packageName) != null) queue.trySend(Job(sbn.packageName, sbn.notification, sbn.postTime))
+    }
+
+    /** 在原本的 App 裡看過了：紅點跟著清掉。 */
+    fun seen(sbn: StatusBarNotification) {
+        if (Platform.ofPackage(sbn.packageName) == null) return
+        val r = NotificationParser.parse(sbn.packageName, sbn.notification, sbn.postTime) as? Parsed.Chat ?: return
+        app.scope.launch { lock.withLock { find(r)?.let { if (it.unread > 0) dao.upsertRoom(it.copy(unread = 0)) } } }
+    }
+
+    suspend fun record(pkg: String, n: android.app.Notification, postTime: Long): Int = lock.withLock {
+        val platform = Platform.ofPackage(pkg) ?: return@withLock 0
+        val s = app.settings.current
+        val title = n.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val r = when {
+            platform.id in s.off -> Parsed.Skip("設定裡關掉了 ${platform.label}")
+            else -> NotificationParser.parse(pkg, n, postTime)
+        }
+        if (r is Parsed.Skip) { trace(Trace(postTime, platform, title, r.reason, false)); return@withLock 0 }
+        r as Parsed.Chat
+        if (r.isGroup && !s.groups) { trace(Trace(postTime, platform, r.name, "設定裡關掉了群組", false)); return@withLock 0 }
+        if (r.activity && !s.activity) { trace(Trace(postTime, platform, r.name, "設定裡關掉了貼文互動", false)); return@withLock 0 }
+
+        var room = find(r) ?: link(ChatRoom(roomId(platform, r.rawKey), platform.id, r.name, r.isGroup, firstAt = r.messages.first().at), dao.people())
+        room = room.copy(name = r.name)
+        val recent = dao.recent(room.id, 60)
+        var added = 0; var incoming = 0
+        dao.upsertRoom(room)
+        for (m in r.messages) {
+            val sender = if (m.out) "" else m.sender.ifEmpty { r.name }
+            // 從本 App 送出的回覆，原本的 App 會再放進通知一次；時間差幾秒，不要記兩遍
+            val near = if (m.out) 120_000L else 1_500L
+            if (recent.any { it.text == m.text && it.out == m.out && (it.out || it.sender == sender) && kotlin.math.abs(it.at - m.at) <= near }) continue
+            val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}")))
+            if (id > 0) { added++; if (!m.out) incoming++; if (m.at >= room.lastAt) room = room.copy(lastAt = m.at, lastText = preview(r, sender, m.text), lastOut = m.out) }
+        }
+        val watching = incoming > 0 && isOpen(room)
+        dao.upsertRoom(room.copy(unread = if (watching) 0 else room.unread + incoming))
+        ReplyHub.remember(room.id, n, r.activity)
+        if (!r.isGroup || Avatars.load(app, room.id) == null) Avatars.fromNotification(app, room.id, n)
+        val who = room.personId?.let { dao.person(it)?.name }
+        trace(Trace(postTime, platform, r.name, (if (added > 0) "記下 $added 則" else "之前記過了") + (if (who != null) " → $who" else if (r.isGroup) "（群組）" else " → 還不知道是誰"), true, r.styled))
+        added
+    }
+
+    private fun preview(r: Parsed.Chat, sender: String, text: String) = if (r.isGroup && sender.isNotEmpty() && sender != r.name) "$sender：$text" else text
+
+    /** 目前正開在畫面上的聊天室（人的代號或聊天室代號） */
+    @Volatile var watching: String = ""
+    private fun isOpen(r: ChatRoom) = watching.isNotEmpty() && (watching == r.personId || watching == r.id)
+
+    /** 找出這則通知屬於哪個聊天室。同一個人有時候帶代號、有時候只有名字。 */
+    private suspend fun find(r: Parsed.Chat): ChatRoom? {
+        val id = roomId(r.platform, r.rawKey)
+        dao.room(id)?.let { return it }
+        if (r.activity) return null
+        val same = dao.rooms().filter { it.platform == r.platform.id && it.isGroup == r.isGroup && !isActivity(it) }
+        same.firstOrNull { it.alias == id }?.let { return it }
+        // 只有名字：同名的剛好一間才算，兩間以上就分不出來，另開一間
+        if (r.rawKey == r.name) return same.filter { it.name == r.name }.singleOrNull()
+        // 有代號：接手那間「只有名字」的，但一間只能被接手一次，不然兩個同名的人會混在一起
+        return same.firstOrNull { it.id == roomId(r.platform, r.name) && it.alias.isEmpty() }?.copy(alias = id)
+    }
+
+
+    private fun link(room: ChatRoom, people: List<Person>): ChatRoom {
+        if (room.isGroup || room.noAuto || room.personId != null || !app.settings.current.autoMatch) return room
+        val m = Matcher.match(Platform.of(room.platform)!!, room.name, room.name, people)
+        return if (m.auto == null) room else room.copy(personId = m.auto, autoLinked = !m.sure)
+    }
+
+    /** 通訊錄更新後，把還不知道是誰的聊天室再認一次。 */
+    suspend fun rematch() = lock.withLock {
+        val people = dao.people()
+        dao.rooms().forEach { r -> val n = link(r, people); if (n != r) dao.upsertRoom(n) }
+    }
+
+    /** 使用者指定「這個人就是他」。 */
+    suspend fun assign(room: String, person: String) = edit(room) { it.copy(personId = person, autoLinked = false, noAuto = false) }
+    /** 自動配對正確 */
+    suspend fun confirm(room: String) = edit(room) { it.copy(autoLinked = false) }
+    /** 不是他：拆開，之後也不要再自動配 */
+    suspend fun detach(room: String) = edit(room) { it.copy(personId = null, autoLinked = false, noAuto = true) }
+    suspend fun read(rooms: List<String>) = lock.withLock { rooms.forEach { id -> dao.room(id)?.let { if (it.unread > 0) dao.upsertRoom(it.copy(unread = 0)) } } }
+    suspend fun edit(room: String, f: (ChatRoom) -> ChatRoom) { lock.withLock { dao.room(room)?.let { dao.upsertRoom(f(it)) } } }
+
+    /** 從本 App 送出的回覆 */
+    suspend fun sent(room: String, text: String) = lock.withLock {
+        val r = dao.room(room) ?: return@withLock
+        val at = System.currentTimeMillis()
+        dao.insert(Message(roomId = room, sender = "", text = text, at = at, out = true, uniq = hash("$room|$at||$text")))
+        dao.upsertRoom(r.copy(lastAt = maxOf(at, r.lastAt), lastText = text, lastOut = true, unread = 0))
+    }
+
+    suspend fun deleteMessage(id: Long, room: String) = lock.withLock { dao.deleteMessage(id); refreshLast(room) }
+
+    suspend fun deleteRoom(room: String) = lock.withLock {
+        dao.deleteMessagesOf(room); dao.deleteRoom(room); ReplyHub.forget(room); Avatars.delete(app, room)
+    }
+
+    /** 超過保留期限的訊息 */
+    suspend fun prune(now: Long = System.currentTimeMillis()): Int = lock.withLock {
+        val d = app.settings.current.keepDays; if (d <= 0) return@withLock 0
+        val n = dao.deleteBefore(now - d * 86_400_000L)
+        if (n > 0) dao.rooms().forEach { refreshLast(it.id) }
+        n
+    }
+
+    private suspend fun refreshLast(room: String) {
+        val r = dao.room(room) ?: return; val m = dao.recent(room, 1).firstOrNull()
+        dao.upsertRoom(r.copy(lastText = when { m == null -> ""; r.isGroup && m.sender.isNotEmpty() -> "${m.sender}：${m.text}"; else -> m.text }, lastOut = m?.out ?: false, lastAt = m?.at ?: r.lastAt))
+    }
+
+    private fun trace(t: Trace) = _traces.update { (listOf(t) + it).take(60) }
+
+    companion object {
+        /** 這間「聊天室」其實只是貼文互動 */
+        fun isActivity(r: ChatRoom): Boolean = Platform.of(r.platform)?.let { r.id == roomId(it, "act:" + NotificationParser.fold(r.name)) } == true
+        fun roomId(p: Platform, raw: String) = hash(p.id + "|" + raw)
+        fun hash(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+    }
+}

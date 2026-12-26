@@ -1,0 +1,170 @@
+package com.kamaje122.kmpeople.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kamaje122.kmpeople.core.Matcher
+import com.kamaje122.kmpeople.core.Phone
+import com.kamaje122.kmpeople.core.ReplyHub
+import com.kamaje122.kmpeople.core.SecretBox
+import com.kamaje122.kmpeople.data.Person
+import com.kamaje122.kmpeople.data.Platform
+import com.kamaje122.kmpeople.notion.Field
+import com.kamaje122.kmpeople.notion.NotionParser
+import com.kamaje122.kmpeople.ui.MainViewModel
+import com.kamaje122.kmpeople.ui.common.Avatar
+import com.kamaje122.kmpeople.ui.common.BackButton
+import com.kamaje122.kmpeople.ui.common.Block
+import com.kamaje122.kmpeople.ui.common.Clip
+import com.kamaje122.kmpeople.ui.common.KmButton
+import com.kamaje122.kmpeople.ui.common.PlatformTag
+import com.kamaje122.kmpeople.ui.common.Tone
+import com.kamaje122.kmpeople.ui.common.When
+import com.kamaje122.kmpeople.ui.common.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 欄位分類：照名稱關鍵字，認不出來的放「其他」。 */
+internal fun groupOf(name: String): String = when {
+    Regex("公司|職|工作|產業|學校|學歷").containsMatchIn(name) -> "💼 工作"
+    Regex("關係|朋友|家人|家族|社團|代表人|婚|伴侶|介紹|認識|人脈").containsMatchIn(name) -> "🤝 關係"
+    Regex("年齡|星座|生肖|性別|生命靈數|血型|興趣|喜好|生日|歲").containsMatchIn(name) -> "🙂 個性與背景"
+    Regex("互動|交流|提醒|聯絡|溫暖|拜訪|due", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "⏰ 互動和提醒"
+    else -> "📋 其他"
+}
+private val ORDER = listOf("💼 工作", "🤝 關係", "🙂 個性與背景", "⏰ 互動和提醒", "📋 其他")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () -> Unit) {
+    val ctx = LocalContext.current
+    val home by vm.home.collectAsStateWithLifecycle()
+    val p = home.byId[id]
+    if (p == null) { if (home.loaded) LaunchedEffect(Unit) { back() }; return }
+    val t = home.thread(id)
+    var showSecret by remember { mutableStateOf(false) }
+    val secrets by androidx.compose.runtime.produceState(emptyList<Field>(), p.secrets, showSecret) { value = if (showSecret) withContext(Dispatchers.Default) { NotionParser.fromJson(SecretBox.open(p.secrets)) } else emptyList() }
+    val groups = remember(p.fields) { NotionParser.fromJson(p.fields).filterNot { it.type == "rollup" && it.value == "0" }.groupBy { groupOf(it.name) } }
+    LaunchedEffect(id) { withContext(Dispatchers.IO) { vm.km.sync.notes(p) } }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("個人資料") }, navigationIcon = { BackButton(back) }) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Avatar(p.name, p.id, t?.rooms.orEmpty().map { it.id }, 96.dp, emoji = p.icon)
+                Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                val sub = listOf(p.realName.takeIf { it != p.name }.orEmpty(), p.nick, p.job).filter { it.isNotEmpty() }.joinToString("・")
+                if (sub.isNotEmpty()) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (p.tagList.isNotEmpty()) Text(p.tagList.joinToString("  ") { "#$it" }, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                if (p.gone) Text("⚠️ Notion 裡已經沒有這個人，這是最後一次讀到的資料", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (p.phone.isNotEmpty()) { KmButton("打電話", { Phone.dial(ctx, p.phone) }, icon = "📞", tone = Tone.FILLED); KmButton("簡訊", { Phone.sms(ctx, p.phone) }, icon = "✉️") }
+                KmButton("聊天室", { go("chat/$id") }, icon = "💬")
+                Platform.entries.filter { x -> ReplyHub.webLink(x, p) != null || t?.rooms.orEmpty().any { it.platform == x.id } }.forEach { x ->
+                    KmButton(x.label, { ReplyHub.open(ctx, x, t?.rooms?.firstOrNull { it.platform == x.id }?.id, p)?.let { toast(ctx, it) } }, icon = "↗️")
+                }
+                if (p.address.isNotEmpty()) KmButton("地圖", { Phone.map(ctx, p.address) }, icon = "📍")
+            }
+            Block("📞 聯絡方式") {
+                Line("電話", p.phone); Line("Email", p.email) { Phone.mail(ctx, p.email) }; Line("LINE", Matcher.account(p.line)); Line("Instagram", if (p.instagram.isEmpty()) "" else "@" + Matcher.account(p.instagram))
+                Line("地址", p.address)
+                Line("生日", p.birthday + (When.birthday(p.birthday)?.let { (d, age) -> if (d == 0) "（今天滿 $age 歲！）" else "（$d 天後滿 $age 歲）" } ?: ""))
+                if (listOf(p.phone, p.email, p.line, p.instagram, p.address, p.birthday).all { it.isEmpty() }) Text("Notion 裡還沒有填", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ORDER.forEach { g -> groups[g]?.let { fs -> Block(g) { fs.forEach { Line(it.name, it.value) } } } }
+            val days = home.people.filter { it.parent == id && !it.gone }
+            if (days.isNotEmpty()) Block("🎉 重要節日") { days.sortedBy { it.birthday }.forEach { d -> Line(d.birthday.ifEmpty { "日期未填" }, d.name) } }
+            if (p.secrets.isNotEmpty()) Block("🔒 機密資料") {
+                if (!showSecret) { Text("身分證字號、收入這類資料，加密保存。", color = MaterialTheme.colorScheme.onSurfaceVariant); KmButton("顯示", { showSecret = true }, Modifier.fillMaxWidth(), "👁") }
+                else {
+                    secrets.forEach { f -> Line(f.name, f.value, sensitive = true) }
+                    KmButton("藏起來", { showSecret = false }, Modifier.fillMaxWidth())
+                }
+            }
+            if (p.notes.isNotEmpty()) Block("📝 Notion 裡的筆記") { SelectionContainer { Text(p.notes) } }
+            Block("🔗 他的聊天室") {
+                if (t == null || t.rooms.isEmpty()) Text("還沒有。收到他的訊息後會出現在這裡。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                t?.rooms.orEmpty().forEach { r ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Platform.of(r.platform)?.let { PlatformTag(it) }
+                        Column(Modifier.weight(1f)) { Text(r.name); if (r.autoLinked) Text("自動認出來的", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        KmButton("不是他", { vm.detach(r.id) }, tone = Tone.OUTLINE)
+                    }
+                }
+            }
+            if (p.url.isNotEmpty()) KmButton("在 Notion 打開", { Phone.view(ctx, p.url) }, Modifier.fillMaxWidth(), "📓", Tone.OUTLINE)
+            Text("資料只能在 Notion 修改，這裡只會讀取。", Modifier.fillMaxWidth().padding(bottom = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** 一行資料，點了就複製（或做 [onClick]）；空的不顯示。 */
+@Composable
+private fun Line(label: String, value: String, sensitive: Boolean = false, onClick: (() -> Unit)? = null) {
+    if (value.isEmpty()) return
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (onClick == null) "複製" else "打開") { if (onClick != null) onClick() else Clip.copy(ctx, value, "已複製$label", sensitive) }.heightIn(min = 40.dp).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.width(104.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** 「這是誰？」：從通訊錄選一個人。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinkScreen(vm: MainViewModel, roomId: String, back: () -> Unit, onDone: (String) -> Unit) {
+    val home by vm.home.collectAsStateWithLifecycle()
+    val room = home.threads.flatMap { it.rooms }.firstOrNull { it.id == roomId }
+    var q by rememberSaveable { mutableStateOf("") }
+    val guess: List<Person> = remember(room?.name, home.people) { room?.let { vm.suggestions(it, home.people) }.orEmpty() }
+    Scaffold(topBar = {
+        TopAppBar(navigationIcon = { BackButton(back) }, title = {
+            Column { Text("這是誰？", fontWeight = FontWeight.Bold); Text("${Platform.of(room?.platform.orEmpty())?.label ?: ""}「${room?.name.orEmpty()}」", style = MaterialTheme.typography.bodySmall) }
+        })
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            SearchField(q, "找名字、綽號、電話", Modifier.padding(16.dp, 4.dp)) { q = it }
+            fun choose(p: Person) { vm.assign(roomId, p.id); onDone(p.id) }
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (q.isEmpty() && guess.isNotEmpty()) { item { Heading("可能是") }; items(guess, { "g" + it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false) } }
+                val list = home.contacts.filter { it.matches(q) }
+                item { Heading("通訊錄") }
+                items(list, { it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false) }
+                if (list.isEmpty()) item { Empty("🔍", "通訊錄裡沒有", "先到 Notion 新增這個人，再回來按重新讀取。") }
+            }
+        }
+    }
+}

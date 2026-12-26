@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Km" parent="KmBase">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <style name="KmBase" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

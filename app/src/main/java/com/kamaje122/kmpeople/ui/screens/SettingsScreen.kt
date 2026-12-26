@@ -1,0 +1,285 @@
+package com.kamaje122.kmpeople.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kamaje122.kmpeople.BuildConfig
+import com.kamaje122.kmpeople.core.Phone
+import com.kamaje122.kmpeople.core.SyncState
+import com.kamaje122.kmpeople.data.AppSettings
+import com.kamaje122.kmpeople.data.Backup
+import com.kamaje122.kmpeople.data.Platform
+import com.kamaje122.kmpeople.ui.MainViewModel
+import com.kamaje122.kmpeople.ui.common.BackButton
+import com.kamaje122.kmpeople.ui.common.Block
+import com.kamaje122.kmpeople.ui.common.ConfirmDialog
+import com.kamaje122.kmpeople.ui.common.KmButton
+import com.kamaje122.kmpeople.ui.common.PickDialog
+import com.kamaje122.kmpeople.ui.common.PlatformTag
+import com.kamaje122.kmpeople.ui.common.SwitchRow
+import com.kamaje122.kmpeople.ui.common.Tone
+import com.kamaje122.kmpeople.ui.common.ValueRow
+import com.kamaje122.kmpeople.ui.common.When
+import com.kamaje122.kmpeople.ui.common.hasBiometric
+import com.kamaje122.kmpeople.ui.common.toast
+import com.kamaje122.kmpeople.ui.theme.LocalKm
+import com.kamaje122.kmpeople.update.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+private val THEMES = listOf(0 to "跟著手機", 1 to "淺色", 2 to "深色")
+private val SIZES = listOf(0.9f to "小", 1f to "標準", 1.15f to "大", 1.3f to "特大")
+private val HOURS = listOf(1 to "每小時", 6 to "每 6 小時", 24 to "每天", 0 to "只手動")
+private val KEEP = listOf(0 to "永久", 365 to "一年", 180 to "半年", 90 to "三個月", 30 to "一個月")
+private val LOCKS = listOf(0 to "馬上", 30 to "30 秒後", 120 to "2 分鐘後", 600 to "10 分鐘後")
+private fun <T> List<Pair<T, String>>.name(v: T) = firstOrNull { it.first == v }?.second ?: "$v"
+
+private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
+
+/** 設定總覽：每一格直接看得到目前的狀態。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
+    val s = LocalKm.current; val ctx = LocalContext.current
+    val sync by vm.syncState.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle(); val count by vm.messageCount.collectAsStateWithLifecycle()
+    var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx) }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("設定", fontWeight = FontWeight.Bold) })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Block("一般") { Entry("🎨", "外觀", "${THEMES.name(s.theme)}・字${SIZES.name(s.fontScale)}") { go("settings/general") } }
+            Block("資料從哪裡來") {
+                Entry("📓", "Notion 通訊錄", if (s.notionDb.isEmpty()) "⚠️ 還沒連接" else if (sync is SyncState.Failed) "⚠️ 上次沒讀到" else "${s.notionDbName}・${When.ago(s.lastSync)}") { go("settings/notion") }
+                Entry("🔔", "通知紀錄", if (!access) "⚠️ 還沒打開" else "記錄中・" + Platform.entries.filter { it.id !in s.off }.joinToString("、") { it.label }) { go("settings/notify") }
+            }
+            Block("隱私") { Entry("🔐", "隱私與上鎖", if (s.locked) "已上鎖" else "沒有上鎖") { go("settings/privacy") } }
+            Block("資料") { Entry("💾", "資料與備份", "$count 則訊息・保留${KEEP.name(s.keepDays)}") { go("settings/data") } }
+            Block("更新") { Entry("🎁", "更新", if (update is UpdateState.Available) "有新版本！" else "目前 ${BuildConfig.VERSION_NAME}") { go("settings/update") } }
+            Block("關於") { Entry("ℹ️", "關於", "做得到和做不到的事") { go("settings/about") }; Entry("🧭", "重看設定教學", "") { go("setup") } }
+        }
+    }
+}
+
+@Composable
+private fun Entry(icon: String, title: String, state: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Text(icon, style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium); if (state.isNotEmpty()) Text(state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: () -> Unit) {
+    val s = LocalKm.current
+    Scaffold(topBar = { TopAppBar(title = { Text(TITLES[page] ?: "設定") }, navigationIcon = { BackButton(back) }) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            when (page) {
+                "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
+                "data" -> Data(vm, s); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
+                "trace" -> TracePage(vm); else -> About(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun General(vm: MainViewModel, s: AppSettings) {
+    var pick by remember { mutableStateOf("") }
+    Block("外觀") {
+        ValueRow("深淺色", THEMES.name(s.theme)) { pick = "theme" }
+        ValueRow("字體大小", SIZES.name(s.fontScale)) { pick = "size" }
+    }
+    if (pick == "theme") PickDialog("深淺色", THEMES, s.theme, { pick = "" }) { v -> vm.set { it.copy(theme = v) }; vm.km.applyNightMode(); pick = "" }
+    if (pick == "size") PickDialog("字體大小", SIZES, s.fontScale, { pick = "" }) { v -> vm.set { it.copy(fontScale = v) }; pick = "" }
+}
+
+@Composable
+private fun Notion(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
+    val sync by vm.syncState.collectAsStateWithLifecycle(); val home by vm.home.collectAsStateWithLifecycle()
+    var pick by remember { mutableStateOf(false) }; var cut by remember { mutableStateOf(false) }
+    if (s.notionDb.isEmpty()) { Block("") { Text("還沒連接"); KmButton("連接 Notion", { go("setup/1") }, Modifier.fillMaxWidth(), "🔗", Tone.FILLED) }; return }
+    Block("連接") {
+        Text("📓 ${s.notionDbName}", style = MaterialTheme.typography.titleMedium)
+        Text(when (val x = sync) { is SyncState.Running -> "正在讀取… ${x.count} 筆"; is SyncState.Failed -> "⚠️ ${x.message}"; else -> "${home.contacts.size} 個人・${When.ago(s.lastSync)}更新" }, color = if (sync is SyncState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        KmButton("現在重新讀取", { vm.syncNow() }, Modifier.fillMaxWidth(), "🔄", enabled = sync !is SyncState.Running)
+        ValueRow("自動更新", HOURS.name(s.syncHours), "打開 App 時檢查") { pick = true }
+    }
+    Block("管理") {
+        KmButton("換金鑰或資料庫", { go("setup/1") }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
+        KmButton("中斷連接", { cut = true }, Modifier.fillMaxWidth(), tone = Tone.DANGER)
+    }
+    if (pick) PickDialog("多久讀一次 Notion", HOURS, s.syncHours, { pick = false }) { v -> vm.set { it.copy(syncHours = v) }; pick = false }
+    if (cut) ConfirmDialog("中斷 Notion？", "金鑰會從手機刪掉，通訊錄停止更新；已經讀到的資料和對話都還在。", "中斷", { cut = false }) { cut = false; vm.io { vm.km.sync.disconnect() } }
+}
+
+@Composable
+private fun Notify(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx) }
+    Block("讀取通知") {
+        Text(if (access) "✅ 已打開" else "⚠️ 還沒打開，訊息不會記錄")
+        KmButton(if (access) "管理權限" else "打開", { Phone.openAccess(ctx) }, Modifier.fillMaxWidth(), tone = if (access) Tone.OUTLINE else Tone.FILLED)
+    }
+    Block("要記錄哪些") {
+        Platform.entries.forEach { p -> SwitchRow(p.fullName, if (Phone.installed(ctx, p)) "" else "這支手機沒有安裝", p.id !in s.off) { on -> vm.set { it.copy(off = if (on) it.off - p.id else it.off + p.id) } } }
+    }
+    Block("種類") {
+        SwitchRow("群組", "每個群組一間聊天室", s.groups) { on -> vm.set { it.copy(groups = on) } }
+        SwitchRow("貼文互動", "回覆、按讚、標註你，放進那個人的聊天室", s.activity) { on -> vm.set { it.copy(activity = on) } }
+        SwitchRow("自動認人", "名字和通訊錄完全一樣、而且只有一個人時，自動放進他的聊天室", s.autoMatch) { on -> vm.set { it.copy(autoMatch = on) }; if (on) vm.io { vm.km.recorder.rematch() } }
+    }
+    Block("有問題時") { ValueRow("通知檢查", "看紀錄", "某則訊息沒出現？來這裡看原因") { go("settings/trace") } }
+}
+
+@Composable
+private fun TracePage(vm: MainViewModel) {
+    val list by vm.km.recorder.traces.collectAsStateWithLifecycle()
+    Text("最近收到的通知，以及怎麼處理。只放在記憶體裡，不會存檔，也不顯示訊息內容。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty()) Empty("🔔", "還沒有收到通知", "請朋友傳一則訊息試試看")
+    list.forEach { t ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (t.ok) "✅" else "➖"); PlatformTag(t.platform)
+            Column(Modifier.weight(1f)) { Text(t.title.ifEmpty { "（沒有標題）" }, fontWeight = FontWeight.Medium); Text(t.result, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(When.time(t.at), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun Privacy(vm: MainViewModel, s: AppSettings) {
+    val ctx = LocalContext.current; var pin by remember { mutableStateOf(false) }; var pick by remember { mutableStateOf(false) }
+    Block("上鎖") {
+        SwitchRow("打開 App 要密碼", "", s.locked) { on -> if (on) pin = true else vm.set { it.copy(pinHash = "") } }
+        if (s.locked) {
+            if (hasBiometric(ctx)) SwitchRow("也可以用指紋或臉", "", s.biometric) { on -> vm.set { it.copy(biometric = on) } }
+            ValueRow("離開多久後鎖上", LOCKS.name(s.lockAfterSec)) { pick = true }
+            KmButton("換密碼", { pin = true }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
+        }
+        SwitchRow("禁止截圖", "切換 App 時也看不到內容", s.secureScreen) { on -> vm.set { it.copy(secureScreen = on) } }
+    }
+    Block("資料放在哪裡") {
+        Text("📱 對話和通訊錄：只在這支手機，不會自動備份到 Google 雲端。")
+        Text("🔑 Notion 金鑰、身分證字號、收入：另外加密，只有這支手機解得開。")
+        Text("🌐 只會連兩個地方：Notion（讀通訊錄）和 GitHub（檢查更新）。")
+    }
+    if (pin) PinDialog(vm) { pin = false }
+    if (pick) PickDialog("離開多久後鎖上", LOCKS, s.lockAfterSec, { pick = false }) { v -> vm.set { it.copy(lockAfterSec = v) }; pick = false }
+}
+
+@Composable
+private fun Data(vm: MainViewModel, s: AppSettings) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val count by vm.messageCount.collectAsStateWithLifecycle()
+    var pick by remember { mutableStateOf(false) }; var wipe by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }; var file by remember { mutableStateOf<android.net.Uri?>(null) }; var busy by remember { mutableStateOf(false) }
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val pass = pw; pw = ""; if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { val d = vm.km.db.dao(); val text = Backup.export(d.rooms(), d.messages(), pass); ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } } }
+            busy = false; toast(ctx, if (r.isSuccess) "✅ 備份好了" else "備份失敗，請換個位置再試")
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { file = uri; ask = "import" } }
+
+    Block("保留") {
+        Text("目前有 $count 則訊息")
+        ValueRow("對話保留多久", KEEP.name(s.keepDays), "超過的會自動刪掉") { pick = true }
+    }
+    Block("備份") {
+        Text("對話和「誰是誰」存成一個加密檔。通訊錄不用備份，重新連接 Notion 就有。", style = MaterialTheme.typography.bodyMedium)
+        KmButton(if (busy) "處理中…" else "備份成檔案", { ask = "export" }, Modifier.fillMaxWidth(), "💾", enabled = !busy && count > 0)
+        KmButton("從檔案還原", { open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), "📂", Tone.OUTLINE, !busy)
+    }
+    Block("清空") { KmButton("清空這支手機裡的全部資料", { wipe = true }, Modifier.fillMaxWidth(), "🗑", Tone.DANGER) }
+
+    if (pick) PickDialog("對話保留多久", KEEP, s.keepDays, { pick = false }) { v -> vm.set { it.copy(keepDays = v) }; vm.io { vm.km.recorder.prune() }; pick = false }
+    if (wipe) ConfirmDialog("全部清空？", "對話、通訊錄、Notion 金鑰都會從這支手機刪掉，救不回來。Notion 和各 App 裡的資料不受影響。", "清空", { wipe = false }) { wipe = false; vm.io { vm.km.wipe() } }
+    if (ask.isNotEmpty()) AlertDialog(
+        onDismissRequest = { ask = ""; pw = "" }, title = { Text(if (ask == "export") "設一個備份密碼" else "輸入備份密碼") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(pw, { pw = it }, label = { Text("至少 6 個字") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (ask == "export") Text("還原時要用。忘記就打不開，請記下來。", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = pw.length >= 6, onClick = {
+                if (ask == "export") { ask = ""; save.launch("KM人脈備份-${LocalDate.now()}.kmbak") }
+                else {
+                    val pass = pw; val uri = file!!; ask = ""; pw = ""; busy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { runCatching { vm.km.restore(Backup.import(ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }, pass)) } }
+                        busy = false
+                        toast(ctx, r.fold({ "✅ 還原了 $it 則訊息" }, { if (it is Backup.BadPassword || it is IllegalArgumentException) it.message!! else "還原失敗，檔案可能壞掉了" }))
+                    }
+                }
+            }) { Text(if (ask == "export") "選擇位置" else "還原") }
+        },
+        dismissButton = { TextButton({ ask = ""; pw = "" }) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun About(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    Block("KM 人脈") {
+        Text("版本 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+        Text("每個人一間聊天室：對話來自通知，個人資料來自 Notion。")
+    }
+    Block("✅ 做得到") {
+        Text("・把同一個人的 LINE、FB、IG、脆、DC 放在一起")
+        Text("・對方傳來訊息後直接在這裡回")
+        Text("・App 沒打開也會繼續記")
+    }
+    Block("🚫 做不到（手機系統的限制）") {
+        Text("・安裝之前的對話")
+        Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到）")
+        Text("・關掉提醒的聊天室、正開著的聊天室：App 不會發通知，就記不到")
+        Text("・照片、貼圖、語音：只會記下文字，例如「傳送了照片」")
+        Text("・對方收回的訊息：已經記下來的會留著")
+    }
+    Block("技術資訊") {
+        ValueRow("原始碼", "GitHub") { Phone.view(ctx, "https://github.com/${BuildConfig.UPDATE_REPO}") }
+        Text("簽章指紋（SHA-256）", style = MaterialTheme.typography.bodyMedium)
+        Text(remember { vm.km.updater.signature() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

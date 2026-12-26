@@ -1,0 +1,91 @@
+package com.kamaje122.kmpeople.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** 通訊錄裡的一個人，資料來自 Notion。 */
+@Entity(tableName = "people")
+data class Person(
+    /** Notion 頁面代號（去掉連字號） */
+    @PrimaryKey val id: String,
+    val name: String,
+    val realName: String = "",
+    val nick: String = "",
+    val phone: String = "",
+    val email: String = "",
+    val line: String = "",
+    val instagram: String = "",
+    val address: String = "",
+    /** yyyy-MM-dd */
+    val birthday: String = "",
+    val job: String = "",
+    /** 認識關係，用 [SEP] 隔開 */
+    val tags: String = "",
+    /** 其他欄位（JSON），照 Notion 原樣 */
+    val fields: String = "[]",
+    /** 身分證字號、收入這類欄位：只存加密後的內容 */
+    val secrets: String = "",
+    val url: String = "",
+    val icon: String = "",
+    /** 頁面內文，打開個人資料時才讀 */
+    val notes: String = "",
+    val notesFor: String = "",
+    val editedAt: String = "",
+    /** 「重要節日」這類附屬在某人底下的項目：不出現在通訊錄，改列在那個人的資料裡 */
+    val child: Boolean = false,
+    val parent: String = "",
+    /** Notion 裡已經刪除；對話仍保留 */
+    val gone: Boolean = false,
+    val pinned: Boolean = false,
+) {
+    val tagList: List<String> get() = tags.split(SEP).filter { it.isNotEmpty() }
+
+    companion object { const val SEP = "\u001F" }
+}
+
+/** 某個平台上的一個聊天室。[personId] 指到通訊錄的人；null 代表還不知道是誰。 */
+@Entity(tableName = "rooms", indices = [Index("personId")])
+data class ChatRoom(
+    @PrimaryKey val id: String,
+    val platform: String,
+    val name: String,
+    val isGroup: Boolean = false,
+    val personId: String? = null,
+    /** 由 App 依名字自動配對，還沒經過確認 */
+    val autoLinked: Boolean = false,
+    /** 使用者說過「不是他」或「不用配對」，不要再自動配 */
+    val noAuto: Boolean = false,
+    val firstAt: Long = 0,
+    val lastAt: Long = 0,
+    val lastText: String = "",
+    val lastOut: Boolean = false,
+    val unread: Int = 0,
+    val pinned: Boolean = false,
+    /** 一開始只有名字，後來才拿到平台代號時，把代號記在這裡 */
+    val alias: String = "",
+)
+
+@Entity(tableName = "messages", indices = [Index("uniq", unique = true), Index("roomId", "at")])
+data class Message(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val roomId: String,
+    val sender: String,
+    val text: String,
+    val at: Long,
+    val out: Boolean = false,
+    val kind: Int = KIND_CHAT,
+    val uniq: String,
+) {
+    companion object {
+        const val KIND_CHAT = 0
+        /** 回覆貼文、按讚這類不是聊天的互動 */
+        const val KIND_ACTIVITY = 1
+    }
+}
+
+/** 聊天室畫面用：訊息＋它來自哪個平台。 */
+data class MessageRow(
+    val id: Long, val roomId: String, val sender: String, val text: String, val at: Long, val out: Boolean, val kind: Int,
+    val platform: String, val isGroup: Boolean,
+)

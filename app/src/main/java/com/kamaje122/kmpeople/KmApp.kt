@@ -1,0 +1,47 @@
+package com.kamaje122.kmpeople
+
+import android.app.Application
+import android.app.UiModeManager
+import android.content.Context
+import android.os.Build
+import com.kamaje122.kmpeople.core.Avatars
+import com.kamaje122.kmpeople.core.PeopleSync
+import com.kamaje122.kmpeople.core.Recorder
+import com.kamaje122.kmpeople.core.ReplyHub
+import com.kamaje122.kmpeople.data.AppDatabase
+import com.kamaje122.kmpeople.data.Backup
+import com.kamaje122.kmpeople.data.SettingsStore
+import com.kamaje122.kmpeople.update.UpdateManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class KmApp : Application() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val db by lazy { AppDatabase.open(this) }
+    val settings by lazy { SettingsStore(this) }
+    val recorder by lazy { Recorder(this) }
+    val sync by lazy { PeopleSync(this) }
+    val updater by lazy { UpdateManager(this) }
+
+    /** 讓啟動畫面的底色跟 App 主題一致，夜間打開不會先閃一片白（Android 12 以上）。 */
+    fun applyNightMode() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val mode = when (settings.current.theme) { 1 -> UiModeManager.MODE_NIGHT_NO; 2 -> UiModeManager.MODE_NIGHT_YES; else -> UiModeManager.MODE_NIGHT_AUTO }
+        runCatching { getSystemService(UiModeManager::class.java).setApplicationNightMode(mode) }
+    }
+
+    /** 併入備份：已經有的不重複。 @return 新增幾則訊息 */
+    suspend fun restore(b: Backup.Content): Int {
+        val dao = db.dao(); val have = dao.rooms().associateBy { it.id }
+        b.rooms.forEach { r -> val old = have[r.id]; dao.upsertRoom(if (old == null || r.lastAt > old.lastAt) r.copy(personId = r.personId ?: old?.personId, unread = old?.unread ?: 0) else old.copy(personId = old.personId ?: r.personId)) }
+        return b.messages.count { dao.insert(it) > 0 }
+    }
+
+    /** 清空手機裡的一切；Notion 不受影響。 */
+    suspend fun wipe() {
+        sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); ReplyHub.clear()
+    }
+}
+
+val Context.km: KmApp get() = applicationContext as KmApp
