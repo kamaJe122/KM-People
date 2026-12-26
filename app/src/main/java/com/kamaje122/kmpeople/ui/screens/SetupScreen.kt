@@ -368,7 +368,7 @@ private fun KeySketch() {
     Column(Modifier.fillMaxWidth().border(2.dp, c.outline, RoundedCornerShape(16.dp)).background(c.surface, RoundedCornerShape(16.dp)).padding(12.dp).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Notion 日曆資料庫串接", fontWeight = FontWeight.Bold, style = small)
         step("Token／權限管理 ▾", "① 點開")
-        step("ntn_••••••••", "② 長按 → 全選 → 複製")
+        step("ntn_••••••••", "② 長按 → 複製")
         Text("🚫 不要按「中斷」，行事曆會斷線", Modifier.padding(12.dp, 0.dp), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
