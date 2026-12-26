@@ -141,6 +141,11 @@ private fun Notion(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
         KmButton("現在重新讀取", { vm.syncNow() }, Modifier.fillMaxWidth(), "🔄", enabled = sync !is SyncState.Running)
         ValueRow("自動更新", HOURS.name(s.syncHours), "打開 App 時檢查") { pick = true }
     }
+    Block("新增") {
+        KmButton("新增聯絡人", { go("new") }, Modifier.fillMaxWidth(), "➕")
+        KmButton("新增欄位", { go("field") }, Modifier.fillMaxWidth(), "🧩")
+        Text("會直接寫進 Notion。要改某個人，打開他的個人資料按「編輯資料」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Block("管理") {
         KmButton("換金鑰或資料庫", { go("setup/1") }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
         KmButton("中斷連接", { cut = true }, Modifier.fillMaxWidth(), tone = Tone.DANGER)
@@ -198,7 +203,7 @@ private fun Privacy(vm: MainViewModel, s: AppSettings) {
     Block("資料放在哪裡") {
         Text("📱 對話和通訊錄：只在這支手機，不會自動備份到 Google 雲端。")
         Text("🔑 Notion 金鑰、身分證字號、收入：另外加密，只有這支手機解得開。")
-        Text("🌐 只會連兩個地方：Notion（讀通訊錄）和 GitHub（檢查更新）。")
+        Text("🌐 只會連兩個地方：Notion（通訊錄）和 GitHub（檢查更新）。")
     }
     if (pin) PinDialog(vm) { pin = false }
     if (pick) PickDialog("離開多久後鎖上", LOCKS, s.lockAfterSec, { pick = false }) { v -> vm.set { it.copy(lockAfterSec = v) }; pick = false }

@@ -144,7 +144,7 @@ private fun Intro() {
     Card("先知道這三件事") {
         Text("🟢 從今天開始記，以前的對話不會出現。")
         Text("🟡 你在 LINE 裡面自己打的字，通知裡沒有，所以記不到；從這裡回覆的才記得到。")
-        Text("🔒 資料只放在這支手機。Notion 只讀不改。")
+        Text("🔒 資料只放在這支手機。你按「存到 Notion」時，才會改到 Notion。")
     }
 }
 
@@ -188,18 +188,19 @@ private fun NotionStep(vm: MainViewModel) {
         KmButton("換一把金鑰或資料庫", { redo = true }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
         return
     }
-    Text("在 Notion 做一把「只能看、不能改」的鑰匙，貼進來就好。只要做一次。")
+    Text("在 Notion 做一把只能打開通訊錄的鑰匙，貼進來就好。只要做一次。")
     NumberCard(1, "做一把鑰匙") {
         Text("打開 Notion 開發者頁面，點「建立新連線（Create a new connection）」，名稱填 KM 人脈。")
         KmButton("打開 Notion 開發者頁面", { Phone.view(ctx, PORTAL) }, Modifier.fillMaxWidth(), "🌐")
     }
-    NumberCard(2, "只留「讀取內容」") {
+    NumberCard(2, "三個都打勾") {
         Text("到「設定（Configuration）」分頁：")
-        Sketch("設定 Configuration", listOf("讀取內容（Read content）" to true, "更新內容（Update content）" to false, "新增內容（Insert content）" to false), ring = 0)
+        Sketch("設定 Configuration", POWERS, ring = 0..2)
+        Text("只想看、不想在 App 裡改的話，只勾第一個也可以。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     NumberCard(3, "只給它看通訊錄") {
         Text("到「內容存取（Content access）」分頁 → 編輯權限（Edit access），只勾通訊錄：")
-        Sketch("內容存取 Content access", listOf("人脈存摺" to true, "其他頁面" to false), ring = 0)
+        Sketch("內容存取 Content access", listOf("人脈存摺" to true, "其他頁面" to false), ring = 0..0)
     }
     NumberCard(4, "貼上金鑰") {
         Text("回到「設定（Configuration）」分頁，複製金鑰（API token，ntn_ 開頭），貼到這裡：")
@@ -225,6 +226,9 @@ private fun NotionStep(vm: MainViewModel) {
     }
 }
 
+/** 要能看、能改、能新增，Notion 那邊要打開的三個權限 */
+internal val POWERS = listOf("讀取內容（Read content）" to true, "更新內容（Update content）" to true, "新增內容（Insert content）" to true)
+
 /** 名稱或欄位像通訊錄的排前面 */
 internal fun looksLikeContacts(d: NotionDb): Int {
     var n = 0
@@ -239,7 +243,7 @@ private fun AccessStep(access: Boolean) {
     if (access) Card("✅ 已經可以讀取通知") { Text("只會看 LINE、FB、IG、脆、DC 這五個，其他 App 的通知一律略過。") }
     else {
         Text("打開之後，五個 App 的通知才會變成聊天紀錄。其他 App 的通知一律略過。")
-        Sketch("通知存取權", listOf("允許通知存取　KM 人脈" to true), ring = 0)
+        Sketch("通知存取權", listOf("允許通知存取　KM 人脈" to true), ring = 0..0)
         KmButton("打開設定", { Phone.openAccess(ctx) }, Modifier.fillMaxWidth(), "🔔", Tone.FILLED)
         Card("開關是灰色的、按不動？") {
             Text("Android 會先擋住不是從商店安裝的 App。解開的方法：")
@@ -319,12 +323,12 @@ private fun NumberCard(n: Int, title: String, content: @Composable ColumnScope.(
 
 /** 畫面示意圖：紅框就是要注意的地方。 */
 @Composable
-private fun Sketch(title: String, rows: List<Pair<String, Boolean>>, ring: Int) {
+internal fun Sketch(title: String, rows: List<Pair<String, Boolean>>, ring: IntRange) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().border(2.dp, c.outline, RoundedCornerShape(16.dp)).background(c.surface, RoundedCornerShape(16.dp)).padding(12.dp).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
         rows.forEachIndexed { i, (t, on) ->
-            Row((if (i == ring) Modifier.border(3.dp, Color(0xFFE53935), RoundedCornerShape(12.dp)) else Modifier).fillMaxWidth().padding(10.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row((if (i in ring) Modifier.border(3.dp, Color(0xFFE53935), RoundedCornerShape(12.dp)) else Modifier).fillMaxWidth().padding(10.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t, Modifier.weight(1f), color = if (on) c.onSurface else c.onSurface.copy(alpha = .55f))
                 Text(if (on) "✅" else "⬜")
             }

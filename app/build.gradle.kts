@@ -62,7 +62,8 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxParallelForks = 2 }
+        // 電腦版 Java 的連線不認得 PATCH，測試時要能換掉（見 FakeWorkspace）
+        unitTests.all { it.maxParallelForks = 2; it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED") }
     }
     lint { checkReleaseBuilds = false }
 }

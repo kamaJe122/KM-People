@@ -85,6 +85,7 @@ import com.kamaje122.kmpeople.ui.common.When
 import com.kamaje122.kmpeople.ui.common.ink
 import com.kamaje122.kmpeople.ui.common.toast
 import com.kamaje122.kmpeople.ui.theme.LocalChat
+import com.kamaje122.kmpeople.ui.theme.LocalKm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -190,7 +191,7 @@ private fun ProfileStrip(p: Person, onClick: () -> Unit) {
 
 @Composable
 private fun Banner(vm: MainViewModel, t: ChatThread, home: HomeState, go: (String) -> Unit) {
-    val c = MaterialTheme.colorScheme
+    val c = MaterialTheme.colorScheme; val canAdd = LocalKm.current.notionDb.isNotEmpty()
     if (t.unknown) {
         val room = t.rooms.first()
         val guess = remember(room.name, home.people) { vm.suggestions(room, home.people) }
@@ -200,6 +201,7 @@ private fun Banner(vm: MainViewModel, t: ChatThread, home: HomeState, go: (Strin
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     guess.forEach { p -> KmButton(p.name, { vm.assign(room.id, p.id) }, tone = Tone.FILLED) }
                     KmButton(if (guess.isEmpty()) "從通訊錄選" else "都不是，自己選", { go("link/${t.key}") }, tone = Tone.OUTLINE)
+                    if (canAdd) KmButton("新增到通訊錄", { go("new/${room.id}") }, icon = "➕", tone = Tone.OUTLINE)
                 }
             }
         }

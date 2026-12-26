@@ -32,6 +32,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +92,9 @@ fun HomeScreen(vm: MainViewModel, go: (String) -> Unit) {
     val home by vm.home.collectAsStateWithLifecycle()
     val update by vm.updateState.collectAsStateWithLifecycle()
     val unread = home.threads.sumOf { it.unread }
+    val s = LocalKm.current
     Scaffold(
+        floatingActionButton = { if (tab == 1 && s.notionDb.isNotEmpty()) ExtendedFloatingActionButton({ go("new") }) { Text("➕ 新增聯絡人", fontWeight = FontWeight.Bold) } },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 @Composable
