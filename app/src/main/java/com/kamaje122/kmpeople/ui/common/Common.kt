@@ -6,6 +6,8 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -106,8 +108,8 @@ fun Platform.tint(): Color = if (this == Platform.LINE) Color(0xFF078A40) else C
 /** 泡泡旁邊的平台名稱用這個色，深色模式要亮一點。 */
 @Composable
 fun Platform.ink(): Color = if (LocalChat.current.dark) when (this) {
-    Platform.LINE -> Color(0xFF6FE39B); Platform.FB -> Color(0xFF8AB8FF); Platform.IG -> Color(0xFFFF9AD5); Platform.THREADS -> Color(0xFFD9DEE2); Platform.DC -> Color(0xFFB3BAFF)
-} else when (this) { Platform.LINE -> Color(0xFF05602D); Platform.FB -> Color(0xFF0B4FC4); Platform.IG -> Color(0xFFA5136F); Platform.THREADS -> Color(0xFF2C2C31); Platform.DC -> Color(0xFF3B45C4) }
+    Platform.LINE -> Color(0xFF6FE39B); Platform.FB -> Color(0xFF8AB8FF); Platform.IG -> Color(0xFFFF9AD5); Platform.THREADS -> Color(0xFFD9DEE2); Platform.DC -> Color(0xFFB3BAFF); Platform.WHATSAPP -> Color(0xFF7FE0D0); Platform.SMS -> Color(0xFFFFC08A)
+} else when (this) { Platform.LINE -> Color(0xFF05602D); Platform.FB -> Color(0xFF0B4FC4); Platform.IG -> Color(0xFFA5136F); Platform.THREADS -> Color(0xFF2C2C31); Platform.DC -> Color(0xFF3B45C4); Platform.WHATSAPP -> Color(0xFF075E54); Platform.SMS -> Color(0xFF8A3A06) }
 
 enum class Tone { FILLED, TONAL, OUTLINE, DANGER }
 
@@ -190,7 +192,11 @@ object Clip {
     fun paste(c: Context): String = c.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString()?.trim().orEmpty()
 }
 
-fun toast(c: Context, t: String) = Toast.makeText(c.applicationContext, t, Toast.LENGTH_LONG).show()
+/** 不管從哪個執行緒呼叫都可以 */
+fun toast(c: Context, t: String) {
+    val show = { Toast.makeText(c.applicationContext, t, Toast.LENGTH_LONG).show() }
+    if (Looper.myLooper() == Looper.getMainLooper()) show() else Handler(Looper.getMainLooper()).post(show)
+}
 
 /** 依設定禁止截圖。 */
 @Composable

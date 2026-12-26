@@ -1,6 +1,7 @@
 package com.kamaje122.kmpeople.core
 
 import com.kamaje122.kmpeople.KmApp
+import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.notion.NotionApi
 import com.kamaje122.kmpeople.notion.NotionException
 import com.kamaje122.kmpeople.notion.NotionFields
@@ -92,6 +93,19 @@ class PeopleEditor(private val app: KmApp) {
             if (!e.unsure) throw e
             delay(settle); api.props(db).takeIf { l -> l.any { it.name == n && it.type == type } } ?: throw e
         }
+    }
+
+    /**
+     * 填他在某個平台的帳號；通訊錄還沒有這一格的話，先在 Notion 新增欄位。
+     * @param before 畫面上原本看到的內容 @throws ChangedElsewhere Notion 上已經是別的內容
+     */
+    suspend fun saveAccount(id: String, p: Platform, before: String, value: String) {
+        fun List<Prop>.field() = firstOrNull { if (p == Platform.SMS) it.type == "phone_number" && NotionParser.platformOf(it.name, it.type) == null else NotionParser.platformOf(it.name, it.type) == p }
+        var props = app.sync.api().props(db)
+        if (props.field() == null) props = addField(p.field, when (p) { Platform.SMS -> "phone_number"; Platform.WHATSAPP -> "rich_text"; else -> "url" })
+        val f = props.field() ?: throw NotionException("Notion 沒有「${p.field}」這個欄位")
+        save(id, listOf(f), mapOf(f.name to listOf(before)), mapOf(f.name to listOf(value.trim())))
+        app.recorder.rematch()
     }
 
     private fun body(props: List<Prop>, v: Values) = JSONObject().apply { props.forEach { put(it.name, NotionFields.write(it, v[it.name].orEmpty())) } }

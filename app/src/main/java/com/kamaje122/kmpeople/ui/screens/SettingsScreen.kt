@@ -271,7 +271,7 @@ private fun About(vm: MainViewModel) {
         Text("每個人一間聊天室：對話來自通知，個人資料來自 Notion。")
     }
     Block("✅ 做得到") {
-        Text("・把同一個人的 LINE、FB、IG、脆、DC 放在一起")
+        Text("・把同一個人的 ${Platform.names}放在一起")
         Text("・對方傳來訊息後直接在這裡回")
         Text("・App 沒打開也會繼續記")
     }
@@ -281,6 +281,7 @@ private fun About(vm: MainViewModel) {
         Text("・關掉提醒的聊天室、正開著的聊天室：App 不會發通知，就記不到")
         Text("・照片、貼圖、語音：只會記下文字，例如「傳送了照片」")
         Text("・對方收回的訊息：已經記下來的會留著")
+        Text("・簡訊裡的驗證碼：等於臨時密碼，故意不記")
     }
     Block("技術資訊") {
         ValueRow("原始碼", "GitHub") { Phone.view(ctx, "https://github.com/${BuildConfig.UPDATE_REPO}") }

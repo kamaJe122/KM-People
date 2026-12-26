@@ -3,6 +3,7 @@ package com.kamaje122.kmpeople.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.kamaje122.kmpeople.notion.NotionParser
 
 /** 通訊錄裡的一個人，資料來自 Notion。 */
 @Entity(tableName = "people")
@@ -40,6 +41,15 @@ data class Person(
     val pinned: Boolean = false,
 ) {
     val tagList: List<String> get() = tags.split(SEP).filter { it.isNotEmpty() }
+
+    /** 他在 [p] 的帳號、網址或電話，照 Notion 上填的；沒填就是空字串。脆沒填就用 IG 的，WhatsApp 沒填就用電話。 */
+    fun account(p: Platform): String = when (p) {
+        Platform.LINE -> line; Platform.IG -> instagram; Platform.SMS -> phone
+        Platform.THREADS -> filled(p).ifEmpty { instagram }; Platform.WHATSAPP -> filled(p).ifEmpty { phone }
+        Platform.FB, Platform.DC -> filled(p)
+    }
+
+    private fun filled(p: Platform): String = if (fields == "[]") "" else NotionParser.fromJson(fields).firstOrNull { it.value.isNotEmpty() && NotionParser.platformOf(it) == p }?.value.orEmpty()
 
     companion object { const val SEP = "\u001F" }
 }

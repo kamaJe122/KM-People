@@ -35,12 +35,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.core.Matcher
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.ReplyHub
 import com.kamaje122.kmpeople.core.SecretBox
+import com.kamaje122.kmpeople.data.ChatRoom
 import com.kamaje122.kmpeople.data.Person
 import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.notion.Field
@@ -79,7 +83,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
     val t = home.thread(id); val canEdit = LocalKm.current.notionDb.isNotEmpty()
     var showSecret by remember { mutableStateOf(false) }
     val secrets by androidx.compose.runtime.produceState(emptyList<Field>(), p.secrets, showSecret) { value = if (showSecret) withContext(Dispatchers.Default) { NotionParser.fromJson(SecretBox.open(p.secrets)) } else emptyList() }
-    val groups = remember(p.fields) { NotionParser.fromJson(p.fields).filterNot { it.type == "rollup" && it.value == "0" }.groupBy { groupOf(it.name) } }
+    val groups = remember(p.fields) { NotionParser.fromJson(p.fields).filterNot { it.type == "rollup" && it.value == "0" || NotionParser.platformOf(it) != null }.groupBy { groupOf(it.name) } }
     LaunchedEffect(id) { withContext(Dispatchers.IO) { vm.km.sync.notes(p) } }
 
     Scaffold(topBar = { TopAppBar(title = { Text("個人資料") }, navigationIcon = { BackButton(back) }) }) { pad ->
@@ -94,18 +98,19 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
             }
             if (!p.gone && canEdit) KmButton("編輯資料", { go("edit/$id") }, Modifier.fillMaxWidth(), "✏️", Tone.FILLED)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (p.phone.isNotEmpty()) { KmButton("打電話", { Phone.dial(ctx, p.phone) }, icon = "📞"); KmButton("簡訊", { Phone.sms(ctx, p.phone) }, icon = "✉️") }
+                if (p.phone.isNotEmpty()) { KmButton("打電話", { Phone.dial(ctx, p.phone) }, icon = "📞") }
                 KmButton("聊天室", { go("chat/$id") }, icon = "💬")
-                Platform.entries.filter { x -> ReplyHub.webLink(x, p) != null || t?.rooms.orEmpty().any { it.platform == x.id } }.forEach { x ->
-                    KmButton(x.label, { ReplyHub.open(ctx, x, t?.rooms?.firstOrNull { it.platform == x.id }?.id, p)?.let { toast(ctx, it) } }, icon = "↗️")
-                }
                 if (p.address.isNotEmpty()) KmButton("地圖", { Phone.map(ctx, p.address) }, icon = "📍")
             }
+            Block("💬 聊天平台") {
+                Platform.entries.forEach { x -> PlatformRow(x, p, t?.rooms.orEmpty().filter { it.platform == x.id }.maxByOrNull { it.lastAt }, if (canEdit && !p.gone) ({ go("account/$id/${x.id}") }) else null) }
+                if (canEdit && !p.gone) Text("點帳號可以修改", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Block("📞 聯絡方式") {
-                Line("電話", p.phone); Line("Email", p.email) { Phone.mail(ctx, p.email) }; Line("LINE", Matcher.account(p.line)); Line("Instagram", if (p.instagram.isEmpty()) "" else "@" + Matcher.account(p.instagram))
+                Line("電話", p.phone); Line("Email", p.email) { Phone.mail(ctx, p.email) }
                 Line("地址", p.address)
                 Line("生日", p.birthday + (When.birthday(p.birthday)?.let { (d, age) -> if (d == 0) "（今天滿 $age 歲！）" else "（$d 天後滿 $age 歲）" } ?: ""))
-                if (listOf(p.phone, p.email, p.line, p.instagram, p.address, p.birthday).all { it.isEmpty() }) Text("還沒有填，按上面的「編輯資料」就能填", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (listOf(p.phone, p.email, p.address, p.birthday).all { it.isEmpty() }) Text("還沒有填，按上面的「編輯資料」就能填", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ORDER.forEach { g -> groups[g]?.let { fs -> Block(g) { fs.forEach { Line(it.name, it.value) } } } }
             val days = home.people.filter { it.parent == id && !it.gone }
@@ -131,6 +136,19 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
             if (p.url.isNotEmpty()) KmButton("在 Notion 打開", { Phone.view(ctx, p.url) }, Modifier.fillMaxWidth(), "📓", Tone.OUTLINE)
             Box(Modifier.padding(bottom = 24.dp))
         }
+    }
+}
+
+/** 一個平台一行：填過就能打開，沒填過就按 ➕。點左邊的文字可以改。 */
+@Composable
+private fun PlatformRow(x: Platform, p: Person, room: ChatRoom?, edit: (() -> Unit)?) {
+    val ctx = LocalContext.current; val a = p.account(x); val known = a.isNotEmpty() || room != null
+    val shown = if (a.isEmpty()) (if (room != null) (if (edit != null) "收過訊息，點這裡填帳號" else "收過訊息") else "還沒填") else if (x == Platform.SMS || x == Platform.WHATSAPP) a else Matcher.account(a)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(72.dp)) { PlatformTag(x) }
+        Text(shown, (if (edit != null) Modifier.clickable(onClickLabel = "改 ${x.label}", onClick = edit) else Modifier).weight(1f).padding(vertical = 12.dp), color = if (a.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (known) KmButton("打開", { ReplyHub.open(ctx, x, room?.id, p)?.let { toast(ctx, it) } }, Modifier.semantics { contentDescription = "打開 ${x.label}" }, icon = "↗️")
+        else if (edit != null) KmButton("加入", edit, Modifier.semantics { contentDescription = "加 ${x.label}" }, icon = "➕", tone = Tone.OUTLINE)
     }
 }
 

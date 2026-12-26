@@ -171,7 +171,7 @@ private fun ChatsTab(vm: MainViewModel, home: HomeState, go: (String) -> Unit) {
             } else {
                 if (home.loaded && list.isEmpty()) item {
                     if (pick != Pick.ALL.name) Empty("🫧", "這裡沒有聊天室", "")
-                    else Empty("💬", "還沒有收到訊息", if (access) "有人傳 LINE、FB、IG、脆或 DC 給你時，會自動出現在這裡。\n也可以先到「通訊錄」點一個人看看。" else "先打開「讀取通知」，訊息才進得來。")
+                    else Empty("💬", "還沒有收到訊息", if (access) "有人用 ${Platform.names}傳訊息給你時，會自動出現在這裡。\n也可以先到「通訊錄」點一個人看看。" else "先打開「讀取通知」，訊息才進得來。")
                 }
                 if (pick == Pick.WHO.name && list.isNotEmpty()) item { Text("這些名字和通訊錄對不起來。點進去，選「這是誰」就好，只要選一次。", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(list, { it.key }) { t -> ThreadRow(t, { go("chat/${t.key}") }) { menu = t } }

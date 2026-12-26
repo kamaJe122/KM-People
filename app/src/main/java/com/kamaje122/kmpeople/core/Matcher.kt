@@ -17,10 +17,16 @@ object Matcher {
 
     fun match(platform: Platform, roomName: String, handle: String, people: List<Person>): Result {
         val alive = people.filter { !it.child && !it.gone }
+        // 簡訊和 WhatsApp 沒存過的人，通知上只有電話號碼
+        val number = Tel.only(roomName)
+        if (number != null && platform in setOf(Platform.SMS, Platform.WHATSAPP)) {
+            val hit = alive.filter { p -> number in Tel.all(p.phone) || number in Tel.all(p.account(platform)) }
+            return if (hit.size == 1) Result(hit[0].id, sure = true) else Result(null, hit.take(3).map { it.id })
+        }
+
         val account = account(handle).lowercase(); val asAccount = account(roomName).lowercase()
         val byAccount = alive.filter { p ->
-            val mine = account(when (platform) { Platform.LINE -> p.line; Platform.IG, Platform.THREADS -> p.instagram; else -> "" }).lowercase()
-            mine.length >= 3 && (mine == account || mine == asAccount)
+            listOf(p.account(platform), if (platform == Platform.THREADS) p.instagram else "").map { account(it).lowercase() }.any { mine -> mine.length >= 3 && (mine == account || mine == asAccount) }
         }
         if (byAccount.size == 1) return Result(byAccount[0].id, sure = true)
 

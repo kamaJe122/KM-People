@@ -135,7 +135,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
                             @Composable fun entry(text: String, f: () -> Unit) = DropdownMenuItem({ Text(text) }, { menu = false; f() })
                             if (t.person != null) entry("👤 個人資料") { go("profile/$key") }
                             if (t.unknown) entry("❓ 這是誰？") { go("link/$key") }
-                            t.platforms.forEach { p -> entry("↗️ 打開 ${p.label}") { ReplyHub.open(ctx, p, t.roomOf(p)?.id, t.person)?.let { toast(ctx, it) } } }
+                            (t.platforms + Platform.entries.filter { ReplyHub.webLink(it, t.person) != null }).distinct().forEach { p -> entry("↗️ 打開 ${p.label}") { ReplyHub.open(ctx, p, t.roomOf(p)?.id, t.person)?.let { toast(ctx, it) } } }
                             entry(if (t.pinned) "📌 取消置頂" else "📌 置頂") { vm.pin(t) }
                             if (t.rooms.isNotEmpty()) entry("📤 匯出這段對話") { scope.launch { share(ctx, t, withContext(Dispatchers.IO) { vm.transcript(t) }) } }
                             if (t.rooms.isNotEmpty()) entry("🗑 刪除對話紀錄") { delete = true }
@@ -223,7 +223,7 @@ private fun EmptyChat(t: ChatThread) {
     Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         Text("💬", style = MaterialTheme.typography.displayMedium)
         Text("還沒有和 ${t.name} 的對話", color = on, fontWeight = FontWeight.Bold)
-        Text("他用 LINE、FB、IG、脆或 DC 傳訊息給你後，會自動出現在這裡。", color = on, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("他用 ${Platform.names}傳訊息給你後，會自動出現在這裡。", color = on, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         t.person?.let { p ->
             Platform.entries.filter { ReplyHub.webLink(it, p) != null }.forEach { x -> KmButton("打開他的 ${x.label}", { ReplyHub.open(ctx, x, null, p)?.let { toast(ctx, it) } }, icon = "↗️") }
         }

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -95,6 +96,14 @@ class EditScreensTest {
         field("Phone").performTextReplacement("0911-222-333"); see("原本：0900-000-001"); shot("w2-changed"); tap("存到 Notion（改了 1 格）"); see("這樣改對嗎？"); see("改成：0911-222-333"); shot("w3-review"); assertTrue(w.writes().isEmpty())
         ui.onAllNodesWithText("存到 Notion").onLast().performClick(); wait("回到個人資料") { people("陳小明").single().phone == "0911-222-333" && ui.onAllNodesWithText("0911-222-333").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("""{"properties":{"Phone":{"phone_number":"0911-222-333"}}}""", w.writes().single().second.toString())
+    }
+
+    @Test fun `從個人資料加 Discord，寫回 Notion 後就變成打開`() {
+        tap("通訊錄"); tap("陳小明"); ui.onNodeWithText("陳小明").performClick(); see("聊天平台"); shot("p1-platforms")
+        ui.onNode(hasContentDescription("加 DC") and hasClickAction()).performScrollTo().performClick(); see("陳小明 的 Discord"); ui.onNode(hasSetTextAction()).performTextInput("https://discord.com/users/123456789012345678"); shot("p2-discord")
+        tap("存到 Notion"); wait("存好回到個人資料") { ui.onAllNodes(hasContentDescription("打開 DC")).fetchSemanticsNodes().isNotEmpty() }; shot("p3-done")
+        shadowOf(app).clearNextStartedActivities(); ui.onNode(hasContentDescription("打開 DC") and hasClickAction()).performScrollTo().performClick(); ui.waitForIdle()
+        act.onActivity { a -> val i = shadowOf(a).nextStartedActivity ?: shadowOf(app).nextStartedActivity; assertEquals("https://discord.com/users/123456789012345678", i.dataString) }
     }
 
     @Test fun `空格、小數點、日期打到一半都不會被吃掉`() {
