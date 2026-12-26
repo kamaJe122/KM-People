@@ -100,7 +100,7 @@ fun PeopleTab(vm: MainViewModel, home: HomeState, go: (String) -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tags.take(20).forEach { (t, n) -> FilterChip(tag == t, { tag = if (tag == t) "" else t }, { Text("$t $n") }) }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
             if (q.isEmpty() && tag.isEmpty() && birthdays.isNotEmpty()) item("birthday") {
                 Heading("🎂 30 天內生日")
                 LazyRow(Modifier.padding(bottom = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

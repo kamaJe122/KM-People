@@ -103,6 +103,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (t.person != null) dao.person(t.key)?.let { dao.upsertPeople(listOf(it.copy(pinned = on))) } else km.recorder.edit(t.key) { it.copy(pinned = on) }
     }
 
+    // ── 編輯 ──
+    private val sessions = HashMap<String, EditSession>()
+    fun edit(id: String, room: String): EditSession = sessions.getOrPut("$id|$room") { EditSession(this, id, room) }
+    fun endEdit(s: EditSession) { sessions.values.remove(s) }
+
     fun syncNow() = io { km.sync.run() }
     fun checkUpdate() = io { km.updater.check(); set { it.copy(lastUpdateCheck = System.currentTimeMillis()) } }
     fun downloadUpdate(i: UpdateInfo) { km.updater.markDownloading(i); io { km.updater.download(i) } }

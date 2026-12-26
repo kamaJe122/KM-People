@@ -18,7 +18,31 @@ object NotionParser {
     /** 對看資料的人沒有用處的欄位 */
     private val HIDDEN = setOf("button", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id", "verification", "title")
 
+    private val REAL = setOf("姓名", "本名", "真名", "全名", "Real name", "Full name")
+    private val LINE = setOf("line", "lineid", "line帳號", "line連結")
+    private val IG = setOf("instagram", "ig", "ig帳號", "igid")
+    private fun key(name: String) = name.replace(" ", "").lowercase()
+
     fun isSecret(name: String) = SECRET.containsMatchIn(name)
+    /** 填了這一格的人，會改列在別人底下（例如重要節日），不會單獨出現在通訊錄 */
+    fun isParent(p: Prop) = p.type == "relation" && PARENT.matches(p.name)
+
+    /** 編輯畫面的「常用」：聯絡一個人最需要的幾格，照順序；不是常用的回傳 -1。 */
+    fun mainRank(p: Prop): Int = when {
+        p.type == "title" -> 0
+        p.name in REAL -> 1
+        p.type == "rich_text" && Regex("綽號|暱稱|nickname", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 2
+        p.type == "phone_number" -> 3
+        key(p.name) in LINE -> 4
+        key(p.name) in IG -> 5
+        p.type == "email" -> 6
+        p.type == "date" && Regex("出生|生日|birthday", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 7
+        p.type == "rich_text" && Regex("地址|address", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 8
+        else -> -1
+    }
+
+    /** 剛存好的那一頁 → 一個人 */
+    fun one(page: JSONObject, titles: Map<String, String>, seal: (String) -> String): Person? = person(page, titles, seal)
 
     /** @param seal 加密用；測試時可以換掉 */
     fun people(rows: List<JSONObject>, seal: (String) -> String): List<Person> {
@@ -36,12 +60,12 @@ object NotionParser {
             val hit = fs.filter { f -> f.value.isNotEmpty() && (type == null || f.type == type) }
             return words.firstNotNullOfOrNull { w -> hit.firstOrNull { it.name.contains(w, true) } } ?: if (type != null && words.isEmpty()) hit.firstOrNull() else null
         }
-        val real = fs.firstOrNull { it.value.isNotEmpty() && it.name in setOf("姓名", "本名", "真名", "全名", "Real name", "Full name") }
+        val real = fs.firstOrNull { it.value.isNotEmpty() && it.name in REAL }
         val nick = pick("rich_text", "綽號", "暱稱", "nickname")
         val phone = pick("phone_number") ?: pick("rich_text", "手機", "電話", "phone")
         val email = pick("email") ?: pick("rich_text", "email", "信箱")
-        val line = fs.firstOrNull { it.value.isNotEmpty() && it.name.replace(" ", "").lowercase() in setOf("line", "lineid", "line帳號", "line連結") }
-        val ig = fs.firstOrNull { it.value.isNotEmpty() && it.name.replace(" ", "").lowercase() in setOf("instagram", "ig", "ig帳號", "igid") }
+        val line = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in LINE }
+        val ig = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in IG }
         val birth = pick("date", "出生", "生日", "birthday")
         val address = pick(null, "地址", "address")?.takeIf { it.type in setOf("rich_text", "place", "url", "formula") }
         val job = fs.filter { it.value.isNotEmpty() && it.type in setOf("multi_select", "select", "rich_text") && Regex("^(公司|職業|職位|職稱|company|job|title)$", RegexOption.IGNORE_CASE).matches(it.name) }

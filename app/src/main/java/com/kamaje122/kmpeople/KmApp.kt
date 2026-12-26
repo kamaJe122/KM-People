@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
 import com.kamaje122.kmpeople.core.Avatars
+import com.kamaje122.kmpeople.core.PeopleEditor
 import com.kamaje122.kmpeople.core.PeopleSync
 import com.kamaje122.kmpeople.core.Recorder
 import com.kamaje122.kmpeople.core.ReplyHub
@@ -22,6 +23,7 @@ class KmApp : Application() {
     val settings by lazy { SettingsStore(this) }
     val recorder by lazy { Recorder(this) }
     val sync by lazy { PeopleSync(this) }
+    val editor by lazy { PeopleEditor(this) }
     val updater by lazy { UpdateManager(this) }
 
     /** 讓啟動畫面的底色跟 App 主題一致，夜間打開不會先閃一片白（Android 12 以上）。 */
