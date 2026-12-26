@@ -120,13 +120,14 @@ fun SetupScreen(vm: MainViewModel, start: Int = 0, onDone: () -> Unit) {
     }
 }
 
-/** 一張圖講完：五個 App → 一個人一間聊天室。 */
+/** 一張圖講完：七個平台 → 一個人一間聊天室。 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Intro() {
     val c = MaterialTheme.colorScheme
     Text("每個人一間聊天室", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Platform.entries.forEach { PlatformTag(it, Modifier.padding(2.dp)) } }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) { Platform.entries.forEach { PlatformTag(it, Modifier.padding(2.dp)) } }
         Text("🔔 對方傳來的通知", style = MaterialTheme.typography.labelLarge)
         Text("⬇️")
         Surface(shape = RoundedCornerShape(20.dp), color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
@@ -262,9 +263,9 @@ internal fun looksLikeContacts(d: NotionDb): Int {
 @Composable
 private fun AccessStep(access: Boolean) {
     val ctx = LocalContext.current
-    if (access) Card("✅ 已經可以讀取通知") { Text("只會看 LINE、FB、IG、脆、DC 這五個，其他 App 的通知一律略過。") }
+    if (access) Card("✅ 已經可以讀取通知") { Text("只會看 ${Platform.names}，其他 App 的通知一律略過。") }
     else {
-        Text("打開之後，五個 App 的通知才會變成聊天紀錄。其他 App 的通知一律略過。")
+        Text("打開之後，這七個平台的通知才會變成聊天紀錄。其他 App 的通知一律略過。")
         Sketch("通知存取權", listOf("允許通知存取　KM 人脈" to true), ring = 0..0)
         KmButton("打開設定", { Phone.openAccess(ctx) }, Modifier.fillMaxWidth(), "🔔", Tone.FILLED)
         Card("開關是灰色的、按不動？") {
@@ -275,7 +276,7 @@ private fun AccessStep(access: Boolean) {
             KmButton("打開應用程式資訊", { Phone.appInfo(ctx) }, Modifier.fillMaxWidth(), tone = Tone.OUTLINE)
         }
     }
-    Card("五個 App 也要能「顯示內容」") { Text("如果通知只寫「你有新訊息」，就記不到內容。以 LINE 為例：\nLINE → 設定 → 提醒 → 打開「顯示訊息內容」。被你關掉提醒的聊天室也記不到。") }
+    Card("這些 App 也要能「顯示內容」") { Text("如果通知只寫「你有新訊息」，就記不到內容。以 LINE 為例：\nLINE → 設定 → 提醒 → 打開「顯示訊息內容」。被你關掉提醒的聊天室也記不到。") }
 }
 
 @Composable

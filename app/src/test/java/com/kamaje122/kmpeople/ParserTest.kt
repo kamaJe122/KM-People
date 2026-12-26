@@ -27,8 +27,8 @@ class ParserTest {
         assertTrue(r.isGroup); assertEquals("羽球團", r.name); assertEquals("陳小明", r.messages.single().sender)
     }
 
-    @Test fun `五個平台的對話格式都讀得到`() {
-        mapOf("com.facebook.orca" to Platform.FB, "com.instagram.android" to Platform.IG, "com.instagram.barcelona" to Platform.THREADS, "com.discord" to Platform.DC, LINE to Platform.LINE).forEach { (pkg, pf) ->
+    @Test fun `七個平台的對話格式都讀得到`() {
+        mapOf("com.facebook.orca" to Platform.FB, "com.instagram.android" to Platform.IG, "com.instagram.barcelona" to Platform.THREADS, "com.discord" to Platform.DC, "com.whatsapp" to Platform.WHATSAPP, "com.google.android.apps.messaging" to Platform.SMS, LINE to Platform.LINE).forEach { (pkg, pf) ->
             val r = chat(pkg, styled(app, listOf(Triple("陳小明", "嗨", T0), Triple(null, "你好", T0 + 1000), Triple("陳小明", "在嗎", T0 + 2000)), shortcut = "room-1"))
             assertEquals(pf, r.platform); assertEquals("room-1", r.rawKey); assertEquals("陳小明", r.name); assertTrue(r.styled)
             assertEquals(listOf(false, true, false), r.messages.map { it.out }); assertEquals(listOf("嗨", "你好", "在嗎"), r.messages.map { it.text })

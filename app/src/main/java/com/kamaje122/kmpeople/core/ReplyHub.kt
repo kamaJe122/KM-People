@@ -53,21 +53,41 @@ object ReplyHub {
 
     /** 打開那個 App 的聊天室；沒有入口時，退而求其次打開個人頁或 App 首頁。 @return 給使用者看的說明，null 表示直接到聊天室 */
     fun open(c: Context, p: Platform, room: String?, person: Person?): String? {
-        entries[room]?.open?.let { pi ->
+        room?.let { entries[it] }?.open?.let { pi ->
             val opt = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
             if (runCatching { pi.send(c, 0, null, null, null, null, opt) }.isSuccess) return null
         }
-        webLink(p, person)?.let { if (start(c, Intent(Intent.ACTION_VIEW, Uri.parse(it)))) return null }
+        webLink(p, person)?.let { link ->
+            if (p == Platform.SMS) { if (Phone.sms(c, link)) return null } else {
+                val view = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                // 先指定用那個 App 開，不行才交給瀏覽器
+                if (p.packages.any { start(c, Intent(view).setPackage(it)) } || start(c, view)) return null
+            }
+        }
         for (pkg in p.packages) c.packageManager.getLaunchIntentForPackage(pkg)?.let { if (start(c, it)) return "已打開 ${p.label}，請自己點那個人" }
         return "這支手機沒有安裝 ${p.label}"
     }
 
+    private val SITES = mapOf(
+        Platform.DC to Regex("(www\\.|ptb\\.|canary\\.)?(discord\\.com|discordapp\\.com|discord\\.gg)/.+", RegexOption.IGNORE_CASE),
+        Platform.FB to Regex("([a-z]+\\.)?(facebook\\.com|fb\\.com|fb\\.me|m\\.me|messenger\\.com)/.+", RegexOption.IGNORE_CASE),
+        Platform.THREADS to Regex("(www\\.)?threads\\.(com|net)/.+", RegexOption.IGNORE_CASE),
+        Platform.WHATSAPP to Regex("((www\\.)?wa\\.me|(api|www|chat)\\.whatsapp\\.com)/.+", RegexOption.IGNORE_CASE),
+    )
+    /** 填的是那個平台自己的網址（有沒有寫 https:// 都可以） */
+    private fun site(p: Platform, s: String): String? = s.trim().replace(Regex("^https?://", RegexOption.IGNORE_CASE), "").takeIf { SITES[p]?.matches(it) == true }?.let { "https://$it" }
+
+    /** 可以直接打開他的網址；簡訊則是電話號碼。只知道名字、沒有網址時是 null。 */
     fun webLink(p: Platform, person: Person?): String? = when {
         person == null -> null
+        p == Platform.SMS -> Tel.all(person.phone).firstOrNull() ?: person.phone.ifBlank { null }
+        p == Platform.WHATSAPP -> person.account(p).let { site(p, it) ?: Tel.world(it)?.let { n -> "https://wa.me/$n" } }
+        p == Platform.DC -> person.account(p).trim().let { site(p, it) ?: if (Regex("\\d{17,20}").matches(it)) "https://discord.com/users/$it" else null }
+        p == Platform.FB -> person.account(p).trim().let { site(p, it) ?: if (Regex("@?[A-Za-z0-9.]{5,50}").matches(it)) "https://m.me/" + it.removePrefix("@") else null }
         p == Platform.LINE && person.line.startsWith("http") -> person.line
         p == Platform.LINE && person.line.isNotBlank() -> "https://line.me/R/ti/p/~" + Uri.encode(Matcher.account(person.line))
         p == Platform.IG && person.instagram.isNotBlank() -> "https://www.instagram.com/" + Uri.encode(Matcher.account(person.instagram)) + "/"
-        p == Platform.THREADS && person.instagram.isNotBlank() -> "https://www.threads.com/@" + Uri.encode(Matcher.account(person.instagram))
+        p == Platform.THREADS && person.account(p).isNotBlank() -> site(p, person.account(p)) ?: ("https://www.threads.com/@" + Uri.encode(Matcher.account(person.account(p))))
         else -> null
     }
 

@@ -1,6 +1,7 @@
 package com.kamaje122.kmpeople.notion
 
 import com.kamaje122.kmpeople.data.Person
+import com.kamaje122.kmpeople.data.Platform
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,20 @@ object NotionParser {
     private val REAL = setOf("姓名", "本名", "真名", "全名", "Real name", "Full name")
     private val LINE = setOf("line", "lineid", "line帳號", "line連結")
     private val IG = setOf("instagram", "ig", "ig帳號", "igid")
+    private val ACCOUNTS = mapOf(
+        "facebook" to Platform.FB, "fb" to Platform.FB, "messenger" to Platform.FB, "臉書" to Platform.FB, "threads" to Platform.THREADS, "脆" to Platform.THREADS,
+        "discord" to Platform.DC, "dc" to Platform.DC, "whatsapp" to Platform.WHATSAPP,
+    )
+    private val TAIL = Regex("(id|帳號|連結|網址|個人頁|url|link)$")
+
+    /** 這一格是哪個平台的帳號；不是帳號就是 null。電話不算，因為電話、WhatsApp、簡訊都會用到。 */
+    fun platformOf(name: String, type: String): Platform? {
+        if (type !in setOf("url", "rich_text", "phone_number")) return null
+        val k = key(name)
+        return if (k in LINE) Platform.LINE else if (k in IG) Platform.IG else ACCOUNTS[k.replace(TAIL, "")]
+    }
+    fun platformOf(f: Field) = platformOf(f.name, f.type)
+
     private fun key(name: String) = name.replace(" ", "").lowercase()
 
     fun isSecret(name: String) = SECRET.containsMatchIn(name)
@@ -32,12 +47,13 @@ object NotionParser {
         p.type == "title" -> 0
         p.name in REAL -> 1
         p.type == "rich_text" && Regex("綽號|暱稱|nickname", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 2
-        p.type == "phone_number" -> 3
+        p.type == "phone_number" && platformOf(p.name, p.type) == null -> 3
         key(p.name) in LINE -> 4
         key(p.name) in IG -> 5
-        p.type == "email" -> 6
-        p.type == "date" && Regex("出生|生日|birthday", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 7
-        p.type == "rich_text" && Regex("地址|address", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 8
+        platformOf(p.name, p.type) != null -> 6 + platformOf(p.name, p.type)!!.ordinal
+        p.type == "email" -> 20
+        p.type == "date" && Regex("出生|生日|birthday", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 21
+        p.type == "rich_text" && Regex("地址|address", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 22
         else -> -1
     }
 
@@ -62,7 +78,8 @@ object NotionParser {
         }
         val real = fs.firstOrNull { it.value.isNotEmpty() && it.name in REAL }
         val nick = pick("rich_text", "綽號", "暱稱", "nickname")
-        val phone = pick("phone_number") ?: pick("rich_text", "手機", "電話", "phone")
+        // 「WhatsApp」那一格也可能是電話類型，不要當成他的電話
+        val phone = fs.firstOrNull { it.value.isNotEmpty() && it.type == "phone_number" && platformOf(it) == null } ?: pick("rich_text", "手機", "電話", "phone")
         val email = pick("email") ?: pick("rich_text", "email", "信箱")
         val line = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in LINE }
         val ig = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in IG }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import com.kamaje122.kmpeople.km
 import com.kamaje122.kmpeople.ui.common.LockGate
 import com.kamaje122.kmpeople.ui.common.toast
+import com.kamaje122.kmpeople.ui.screens.AccountPage
 import com.kamaje122.kmpeople.ui.screens.ChatScreen
 import com.kamaje122.kmpeople.ui.screens.EditScreen
 import com.kamaje122.kmpeople.ui.screens.HomeScreen
@@ -28,7 +29,7 @@ import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
 import com.kamaje122.kmpeople.ui.theme.KmTheme
 
-/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、new/聊天室、field、link/聊天室、settings/分類。 */
+/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
                                 // 認完人，直接回到那個人的聊天室
                                 "link" -> LinkScreen(vm, arg, go, back) { person -> stack = stack.filter { !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person" }
                                 "edit" -> EditScreen(vm, arg, "", back) { back() }
+                                "account" -> AccountPage(vm, arg.substringBefore('/'), arg.substringAfter('/'), back)
                                 "new" -> EditScreen(vm, "", arg, back) { person ->
                                     holder.removeState(page)
                                     stack = if (arg.isEmpty()) stack.dropLast(1) + "profile/$person" else stack.filter { !it.startsWith("new") && !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person"

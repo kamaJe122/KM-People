@@ -7,7 +7,7 @@ import com.kamaje122.kmpeople.km
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** 聽五個平台的通知。其他 App 的通知直接略過，連看都不看。 */
+/** 聽七個平台的通知。其他 App 的通知直接略過，連看都不看。 */
 class ListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
