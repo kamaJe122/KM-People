@@ -19,7 +19,7 @@ object Phone {
     private const val KM_CALENDAR = "io.github.kamaje122.calwidget"
     fun hasCalendar(c: Context): Boolean = runCatching { c.packageManager.getPackageInfo(KM_CALENDAR, 0) }.isSuccess
 
-    /** 打開 KM 行事曆的「☁️ 同步更新」（金鑰在那一頁）。要用它宣告過的入口，Android 13 以上才不會擋；舊版沒有這個入口就只打開 App。 */
+    /** 打開 KM 行事曆的「同步更新」（金鑰在那一頁）。要用它宣告過的入口，Android 13 以上才不會擋；舊版沒有這個入口就只打開 App。 */
     fun openCalendarKey(c: Context): Boolean = ReplyHub.start(c, Intent(Intent.ACTION_VIEW, Uri.parse("kmcal://oauthdone")).setPackage(KM_CALENDAR)) ||
         c.packageManager.getLaunchIntentForPackage(KM_CALENDAR)?.let { ReplyHub.start(c, it) } == true
 

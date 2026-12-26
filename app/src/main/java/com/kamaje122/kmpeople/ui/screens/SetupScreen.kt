@@ -206,8 +206,8 @@ private fun NotionStep(vm: MainViewModel) {
         Text("KM 行事曆用的是同一種 Notion 金鑰，複製過來就好，不用重做。")
         NumberCard(1, "複製 KM 行事曆的金鑰") {
             if (calendar) KmButton("打開 KM 行事曆", { Phone.openCalendarKey(ctx) }, Modifier.fillMaxWidth(), "📅", Tone.FILLED)
-            else Text("打開 KM 行事曆 → 設定中心 → ☁️ 同步更新")
-            Text("點「🔑 Token／權限管理 ▾」，再長按那串字 → 全選 → 複製：")
+            else Text("打開 KM 行事曆 → 設定中心 → 同步更新")
+            Text("往下找到「Notion 日曆資料庫串接」，照紅框做：")
             KeySketch()
         }
         NumberCard(2, "回來貼上") { entry() }
@@ -358,16 +358,17 @@ internal fun Sketch(title: String, rows: List<Pair<String, Boolean>>, ring: IntR
     }
 }
 
-/** KM 行事曆「☁️ 同步更新」那一頁的示意圖：點哪裡、複製哪裡、不要按哪裡。 */
+/** KM 行事曆「同步更新」那一頁的示意圖（字和它的畫面一樣）：先點哪裡、再複製哪裡、不要按哪裡。 */
 @Composable
 private fun KeySketch() {
-    val c = MaterialTheme.colorScheme; val red = Color(0xFFE53935)
+    val c = MaterialTheme.colorScheme; val red = Color(0xFFE53935); val small = MaterialTheme.typography.labelLarge
+    @Composable fun step(text: String, what: String) = Row(Modifier.border(3.dp, red, RoundedCornerShape(12.dp)).fillMaxWidth().padding(12.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f)); Text(what, color = red, fontWeight = FontWeight.Bold, style = small)
+    }
     Column(Modifier.fillMaxWidth().border(2.dp, c.outline, RoundedCornerShape(16.dp)).background(c.surface, RoundedCornerShape(16.dp)).padding(12.dp).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("☁️ 同步更新", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-        Text("👆 🔑 Token／權限管理 ▾", Modifier.border(3.dp, red, RoundedCornerShape(12.dp)).fillMaxWidth().padding(12.dp, 10.dp))
-        Row(Modifier.border(3.dp, red, RoundedCornerShape(12.dp)).fillMaxWidth().padding(12.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ntn_••••••••", Modifier.weight(1f)); Text("長按複製", color = red, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-        }
+        Text("Notion 日曆資料庫串接", fontWeight = FontWeight.Bold, style = small)
+        step("Token／權限管理 ▾", "① 點開")
+        step("ntn_••••••••", "② 長按 → 全選 → 複製")
         Text("🚫 不要按「中斷」，行事曆會斷線", Modifier.padding(12.dp, 0.dp), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }

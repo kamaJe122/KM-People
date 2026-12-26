@@ -174,7 +174,7 @@ class EditScreensTest {
     }
 
     @Test fun `沒裝 KM 行事曆：照原本四步，也能切過去`() {
-        openSetup(); see("做一把鑰匙"); shot("k3-fresh"); go("我已經有 KM 行事曆的金鑰"); see("設定中心 → ☁️ 同步更新"); assertTrue(ui.onAllNodesWithText("打開 KM 行事曆").fetchSemanticsNodes().isEmpty()); shot("k4-notinstalled"); go("沒有金鑰，做一把新的"); see("做一把鑰匙")
+        openSetup(); see("做一把鑰匙"); shot("k3-fresh"); go("我已經有 KM 行事曆的金鑰"); see("設定中心 → 同步更新"); assertTrue(ui.onAllNodesWithText("打開 KM 行事曆").fetchSemanticsNodes().isEmpty()); shot("k4-notinstalled"); go("沒有金鑰，做一把新的"); see("做一把鑰匙")
     }
 
     @Test fun `金鑰看不到任何資料庫、或金鑰不對，都說清楚`() {
