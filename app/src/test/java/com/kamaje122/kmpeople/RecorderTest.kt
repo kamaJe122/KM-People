@@ -12,7 +12,6 @@ import com.kamaje122.kmpeople.notion.NotionParser
 import com.kamaje122.kmpeople.ui.common.When
 import com.kamaje122.kmpeople.ui.screens.looksLikeContacts
 import com.kamaje122.kmpeople.ui.screens.matches
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -34,7 +33,7 @@ class RecorderTest {
     private val dao get() = app.db.dao(); private val rec get() = app.recorder
 
     @Before fun up() { fakeKeystore(); ReplyHub.clear() }
-    @After fun down() { app.scope.cancel(); app.db.close() }
+    @After fun down() = shutdown(app.scope)
 
     @Test fun `不同平台的同一個人合在一間`() = runBlocking {
         dao.upsertPeople(listOf(person("陳小明", ig = "ming.example")))

@@ -22,7 +22,8 @@ import com.kamaje122.kmpeople.ui.screens.ProfileScreen
 import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
 import com.kamaje122.kmpeople.ui.theme.KmTheme
-import kotlinx.coroutines.cancel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,7 +66,7 @@ class ScreensTest {
             rec.read(app.db.dao().rooms().filter { it.name in setOf("Ray 張瑞", "ming.example") }.map { it.id })
         }
     }
-    @After fun down() { app.scope.cancel(); app.db.close() }
+    @After fun down() { ui.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED); shutdown(app.scope, vm.viewModelScope) }
 
     private fun show(name: String, content: @Composable () -> Unit) {
         ui.setContent { KmTheme { Surface { content() } } }; shot(name)

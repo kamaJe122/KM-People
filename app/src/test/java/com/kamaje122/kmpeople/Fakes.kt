@@ -5,13 +5,18 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person as P
 import androidx.test.core.app.ApplicationProvider
 import com.kamaje122.kmpeople.core.SecretBox
 import com.kamaje122.kmpeople.data.Person
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import org.json.JSONArray
 import org.json.JSONObject
+import org.robolectric.Shadows.shadowOf
 import javax.crypto.spec.SecretKeySpec
 
 /** 測試用的假資料。人名、電話全部虛構，不可以放真人的資料。 */
@@ -27,6 +32,17 @@ fun person(name: String, id: String = "p-$name", real: String = "", nick: String
 fun plain(c: Context, title: String?, text: String?, at: Long = T0, category: String? = null, channel: String = "ch", sub: String? = null, f: NotificationCompat.Builder.() -> Unit = {}): Notification =
     NotificationCompat.Builder(c, channel).setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle(title).setContentText(text).setWhen(at).setShowWhen(true)
         .setCategory(category).setSubText(sub).apply(f).build()
+
+/** 收尾：背景工作全部停下來才關資料庫，不然還在查詢的會踩到已經關掉的資料庫 */
+fun shutdown(vararg scopes: CoroutineScope) {
+    scopes.forEach { it.cancel() }
+    val end = System.currentTimeMillis() + 10_000
+    while (scopes.any { !it.coroutineContext.job.isCompleted }) {
+        check(System.currentTimeMillis() < end) { "背景工作停不下來" }
+        shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5)
+    }
+    app.db.close()
+}
 
 /** 對話格式：(發言者，null 是我自己；內容；時間) */
 fun styled(c: Context, lines: List<Triple<String?, String, Long>>, group: String? = null, shortcut: String? = null, reply: Boolean = false): Notification {
