@@ -87,6 +87,7 @@ import com.kamaje122.kmpeople.ui.common.toast
 import com.kamaje122.kmpeople.ui.theme.LocalChat
 import com.kamaje122.kmpeople.ui.theme.LocalKm
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -305,7 +306,8 @@ private fun Stamp(m: MessageRow, p: Platform?, first: Boolean) = Column(horizont
 @Composable
 private fun Composer(vm: MainViewModel, t: ChatThread) {
     val ctx = LocalContext.current
-    val live by ReplyHub.live.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope(); val reply by ReplyHub.live.collectAsStateWithLifecycle(); val bee by vm.km.beeper.links.collectAsStateWithLifecycle()
+    val live = reply + bee; var sending by remember { mutableStateOf(false) }
     // 私訊排前面，貼文互動排後面
     val rooms = t.platforms.mapNotNull { t.roomOf(it) }.sortedBy(Recorder::isActivity)
     // 沒有特別選的話，跟著最後一則訊息的平台，並以能直接回覆的優先；一開始打字就固定，中途有別的平台傳來也不會換地方
@@ -316,7 +318,16 @@ private fun Composer(vm: MainViewModel, t: ChatThread) {
     var pick by remember { mutableStateOf(false) }
 
     fun submit() {
-        val body = text.trim(); if (body.isEmpty()) return
+        val body = text.trim(); if (body.isEmpty() || sending) return
+        if (room.id in bee) {
+            sending = true
+            scope.launch(Dispatchers.Main) {
+                // 離開畫面也要記下來，不然送出去了這裡卻沒有
+                val err = withContext(NonCancellable) { vm.km.beeper.send(room.id, body).also { if (it == null) vm.km.recorder.sent(room.id, body) } }
+                sending = false; if (err == null) text = "" else toast(ctx, err)
+            }
+            return
+        }
         if (ready) {
             val err = ReplyHub.send(ctx, room.id, body)
             if (err == null) { text = ""; vm.io { vm.km.recorder.sent(room.id, body) } } else toast(ctx, err)
@@ -334,7 +345,7 @@ private fun Composer(vm: MainViewModel, t: ChatThread) {
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(text, { if (text.isEmpty()) chosen = room.id; text = it }, Modifier.weight(1f), placeholder = { Text("輸入訊息") }, maxLines = 5, shape = RoundedCornerShape(24.dp))
-                FilledIconButton({ submit() }, Modifier.size(52.dp), enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, if (ready) "送出" else "複製並打開 ${p.label}") }
+                FilledIconButton({ submit() }, Modifier.size(52.dp), enabled = text.isNotBlank() && !sending) { Icon(Icons.AutoMirrored.Filled.Send, if (ready) "送出" else "複製並打開 ${p.label}") }
             }
         }
     }

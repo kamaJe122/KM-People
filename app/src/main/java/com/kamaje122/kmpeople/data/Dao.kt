@@ -30,6 +30,10 @@ interface KmDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertAll(m: List<Message>): List<Long>
     @Query("SELECT * FROM messages WHERE roomId = :room") suspend fun messagesOf(room: String): List<Message>
     @Query("SELECT * FROM messages WHERE roomId = :room ORDER BY at DESC, id DESC LIMIT :n") suspend fun recent(room: String, n: Int): List<Message>
+    @Query("SELECT * FROM messages WHERE roomId = :room AND at BETWEEN :from AND :to") suspend fun between(room: String, from: Long, to: Long): List<Message>
+    @Query("SELECT * FROM messages WHERE id = :id") suspend fun message(id: Long): Message?
+    /** 通知記的那一則，換成更準的寄件人、時間和識別碼 */
+    @Query("UPDATE OR IGNORE messages SET uniq = :uniq, at = :at, sender = :sender WHERE id = :id") suspend fun claim(id: Long, uniq: String, at: Long, sender: String)
     @Query("SELECT * FROM messages") suspend fun messages(): List<Message>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
     @Query("DELETE FROM messages WHERE roomId = :room") suspend fun deleteMessagesOf(room: String)

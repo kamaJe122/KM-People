@@ -34,6 +34,12 @@ import com.kamaje122.kmpeople.ui.screens.ProfileScreen
 import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
 import com.kamaje122.kmpeople.ui.theme.KmTheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、import、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
@@ -44,6 +50,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // 轉螢幕、從最近使用的 App 回來，會拿到同一份分享，不要再匯入一次
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
+        // 畫面開著時每 8 秒看一次 Beeper；沒有接就什麼都不做
+        lifecycleScope.launch(Dispatchers.Default) { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { km.beeper.sync(); delay(8_000) } } }
         setContent {
             KmTheme {
                 Surface(Modifier.fillMaxSize()) {

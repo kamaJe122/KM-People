@@ -33,6 +33,8 @@ data class AppSettings(
     // 匯入 LINE：我在 LINE 的名字；匯入後順便存到雲端硬碟
     val lineName: String = "",
     val drive: Boolean = true,
+    /** 從 Beeper 讀完整對話 */
+    val beeper: Boolean = false,
     // 自動備份到 Google 雲端：開關、帳號、資料夾、這次安裝的代號、上次成功、上次為什麼失敗、要不要重新登入
     val cloud: Boolean = false,
     val cloudMail: String = "",
@@ -53,7 +55,7 @@ data class AppSettings(
         put("off", JSONArray(off.toList())); put("groups", groups); put("activity", activity); put("autoMatch", autoMatch)
         put("pinHash", pinHash); put("biometric", biometric); put("lockAfterSec", lockAfterSec); put("secureScreen", secureScreen)
         put("keepDays", keepDays); put("lineName", lineName); put("drive", drive)
-        put("cloud", cloud); put("cloudMail", cloudMail); put("cloudDir", cloudDir); put("cloudId", cloudId); put("cloudAt", cloudAt); put("cloudWhy", cloudWhy); put("cloudLogin", cloudLogin)
+        put("beeper", beeper); put("cloud", cloud); put("cloudMail", cloudMail); put("cloudDir", cloudDir); put("cloudId", cloudId); put("cloudAt", cloudAt); put("cloudWhy", cloudWhy); put("cloudLogin", cloudLogin)
         put("autoUpdate", autoUpdate); put("lastUpdateCheck", lastUpdateCheck)
     }
 
@@ -67,7 +69,7 @@ data class AppSettings(
                 o.optBoolean("groups", true), o.optBoolean("activity", true), o.optBoolean("autoMatch", true),
                 o.optString("pinHash"), o.optBoolean("biometric", true), o.optInt("lockAfterSec", d.lockAfterSec).coerceIn(0, 3600), o.optBoolean("secureScreen"),
                 o.optInt("keepDays").coerceAtLeast(0), o.optString("lineName"), o.optBoolean("drive", true),
-                o.optBoolean("cloud"), o.optString("cloudMail"), o.optString("cloudDir"), o.optString("cloudId"), o.optLong("cloudAt"), o.optString("cloudWhy"), o.optBoolean("cloudLogin"),
+                o.optBoolean("beeper"), o.optBoolean("cloud"), o.optString("cloudMail"), o.optString("cloudDir"), o.optString("cloudId"), o.optLong("cloudAt"), o.optString("cloudWhy"), o.optBoolean("cloudLogin"),
                 o.optBoolean("autoUpdate", true), o.optLong("lastUpdateCheck"),
             )
         }

@@ -3,6 +3,8 @@ package com.kamaje122.kmpeople.notify
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.kamaje122.kmpeople.core.Beeper
+import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.km
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,11 @@ class ListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() { _connected.value = false; super.onDestroy() }
-    override fun onNotificationPosted(sbn: StatusBarNotification) = km.recorder.accept(sbn)
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        km.recorder.accept(sbn)
+        // Beeper 自己不一定會說有新訊息，用通知來提醒去看一下；通知內容不讀
+        if (sbn.packageName == Beeper.PKG || Platform.ofPackage(sbn.packageName) != null) km.beeper.poke()
+    }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         if (reason == REASON_CLICK || reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL) km.recorder.seen(sbn)
