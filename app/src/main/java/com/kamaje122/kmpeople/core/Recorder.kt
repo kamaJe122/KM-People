@@ -62,13 +62,14 @@ class Recorder(private val app: KmApp) {
 
         var room = find(r) ?: link(ChatRoom(roomId(platform, r.rawKey), platform.id, r.name, r.isGroup, firstAt = r.messages.first().at), dao.people())
         room = room.copy(name = r.name)
-        val recent = dao.recent(room.id, 60)
+        val recent = dao.recent(room.id, 60); val bee = app.beeper.linked(room.id)
         var added = 0; var incoming = 0
         dao.upsertRoom(room)
         for (m in r.messages) {
             val sender = if (m.out) "" else m.sender.ifEmpty { r.name }
             // 從本 App 送出的回覆，原本的 App 會再放進通知一次；時間差幾秒，不要記兩遍
-            val near = if (m.out) 120_000L else 1_500L
+            // 有接 Beeper 的聊天室也放寬：同一則在兩邊的時間會差一點，漏掉的 Beeper 會補
+            val near = if (m.out || bee) 120_000L else 1_500L
             if (recent.any { it.text == m.text && it.out == m.out && (it.out || it.sender == sender) && kotlin.math.abs(it.at - m.at) <= near }) continue
             val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}")))
             if (id > 0) { added++; if (!m.out) incoming++; if (m.at >= room.lastAt) room = room.copy(lastAt = m.at, lastText = preview(r, sender, m.text), lastOut = m.out) }
@@ -167,10 +168,49 @@ class Recorder(private val app: KmApp) {
         Imported(room.personId ?: room.id, added, keep.size - added, old.size)
     }
 
-    suspend fun deleteMessage(id: Long, room: String) = lock.withLock { dao.deleteMessage(id); refreshLast(room) }
+    // ── Beeper ──
+
+    /**
+     * Beeper 的聊天室對到這裡的哪一間；沒有就開一間。
+     * 靠名字對，所以只有兩邊都剛好一間同名時才合併，免得兩個同名的人混在一起。
+     * @param before 之前對過的 @param taken 已經接上別的 Beeper 聊天室
+     */
+    suspend fun linkBeeper(c: BeeChat, before: String?, unique: Boolean, taken: (String) -> Boolean): String = lock.withLock {
+        val people = dao.people(); before?.let { dao.room(it) }?.let { return@withLock it.id }
+        val same = dao.rooms().filter { it.platform == c.platform.id && it.isGroup == c.group && it.name == c.title && !isActivity(it) }
+        if (before == null && unique) same.singleOrNull()?.takeIf { !taken(it.id) }?.let { return@withLock it.id }
+        // 用「只有名字」的代號開，之後通知來了才接得上；名字重複就用 Beeper 的代號
+        val plain = roomId(c.platform, c.title); val id = before ?: if (unique && same.isEmpty() && !taken(plain) && dao.room(plain) == null) plain else roomId(c.platform, Beeper.PREFIX + c.id)
+        dao.upsertRoom(link(ChatRoom(id, c.platform.id, c.title, c.group, firstAt = c.at, lastAt = c.at), people)); id
+    }
+
+    /** @return 新增幾則。通知記過的同一則不會重複，會換成 Beeper 比較準的時間。 */
+    suspend fun mergeBeeper(room: String, c: BeeChat, rows: List<BeeMessage>): Int = lock.withLock {
+        var r = dao.room(room) ?: return@withLock 0
+        if (rows.isEmpty()) return@withLock 0
+        val near = 120_000L; val have = dao.between(room, rows.minOf { it.at } - near, rows.maxOf { it.at } + near)
+        val known = have.mapTo(HashSet()) { it.uniq }; val pool = have.filter { !it.uniq.startsWith(Beeper.PREFIX) && it.kind == Message.KIND_CHAT }.toMutableList()
+        val fresh = ArrayList<Message>()
+        for (m in rows.sortedBy { it.at }) {
+            val uniq = Beeper.PREFIX + m.id; if (!known.add(uniq)) continue
+            val word = MEDIA.entries.firstOrNull { m.text.startsWith(it.key) }?.value
+            val hit = pool.filter { it.out == m.out && kotlin.math.abs(it.at - m.at) <= near && (it.text.trim() == m.text || word != null && word in it.text) }
+                .minWithOrNull(compareBy({ it.sender != m.sender }, { kotlin.math.abs(it.at - m.at) }))
+            if (hit != null) { pool.remove(hit); dao.claim(hit.id, uniq, m.at, if (r.isGroup) m.sender else hit.sender) }
+            else fresh += Message(roomId = room, sender = m.sender, text = m.text, at = m.at, out = m.out, uniq = uniq)
+        }
+        val ids = dao.insertAll(fresh); val added = ids.count { it > 0 }; val incoming = fresh.filterIndexed { i, m -> ids[i] > 0 && !m.out }.size
+        r = r.copy(firstAt = minOf(r.firstAt, rows.minOf { it.at }), unread = if (isOpen(r) || c.unread == 0) 0 else minOf(c.unread, r.unread + incoming))
+        dao.upsertRoom(r); refreshLast(room); added
+    }
+
+    /** 在 Beeper 或別的裝置看過了 */
+    suspend fun seenElsewhere(room: String) = lock.withLock { dao.room(room)?.let { if (it.unread > 0) dao.upsertRoom(it.copy(unread = 0)) } }
+
+    suspend fun deleteMessage(id: Long, room: String) = lock.withLock { dao.message(id)?.let { app.beeper.deletedMessage(it.uniq) }; dao.deleteMessage(id); refreshLast(room) }
 
     suspend fun deleteRoom(room: String) = lock.withLock {
-        dao.deleteMessagesOf(room); dao.deleteRoom(room); ReplyHub.forget(room); Avatars.delete(app, room)
+        app.beeper.deletedRoom(room); dao.deleteMessagesOf(room); dao.deleteRoom(room); ReplyHub.forget(room); Avatars.delete(app, room)
     }
 
     /** 超過保留期限的訊息 */

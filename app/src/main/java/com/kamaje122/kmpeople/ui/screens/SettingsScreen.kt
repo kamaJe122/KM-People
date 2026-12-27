@@ -72,7 +72,7 @@ private val KEEP = listOf(0 to "永久", 365 to "一年", 180 to "半年", 90 to
 private val LOCKS = listOf(0 to "馬上", 30 to "30 秒後", 120 to "2 分鐘後", 600 to "10 分鐘後")
 private fun <T> List<Pair<T, String>>.name(v: T) = firstOrNull { it.first == v }?.second ?: "$v"
 
-private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
+private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "beeper" to "登入聊天帳號", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
 
 /** 設定總覽：每一格直接看得到目前的狀態。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +80,7 @@ private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄"
 fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
     val s = LocalKm.current; val ctx = LocalContext.current
     val sync by vm.syncState.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle(); val count by vm.messageCount.collectAsStateWithLifecycle()
+    val bee by vm.km.beeper.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx) }
     Column(Modifier.fillMaxSize()) {
@@ -88,6 +89,7 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
             Block("一般") { Entry("🎨", "外觀", "${THEMES.name(s.theme)}・字${SIZES.name(s.fontScale)}") { go("settings/general") } }
             Block("資料從哪裡來") {
                 Entry("📓", "Notion 通訊錄", if (s.notionDb.isEmpty()) "⚠️ 還沒連接" else if (sync is SyncState.Failed) "⚠️ 上次沒讀到" else "${s.notionDbName}・${When.ago(s.lastSync)}") { go("settings/notion") }
+                Entry("🐝", "登入聊天帳號", if (!s.beeper) "看完整對話、隨時傳訊息" else if (bee.why.isNotEmpty()) "⚠️ ${bee.why}" else "已接上 Beeper") { go("settings/beeper") }
                 Entry("🔔", "通知紀錄", if (!access) "⚠️ 還沒打開" else "記錄中・" + Platform.entries.filter { it.id !in s.off }.joinToString("、") { it.label }) { go("settings/notify") }
             }
             Block("隱私") { Entry("🔐", "隱私與上鎖", if (s.locked) "已上鎖" else "沒有上鎖") { go("settings/privacy") } }
@@ -114,7 +116,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
                 "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
-                "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); else -> About(vm)
+                "beeper" -> BeeperBlocks(vm, s); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); else -> About(vm)
             }
         }
     }
@@ -284,8 +286,8 @@ private fun About(vm: MainViewModel) {
         Text("・App 沒打開也會繼續記")
     }
     Block("🚫 做不到（手機系統的限制）") {
-        Text("・安裝之前的對話（LINE 可以自己匯入）")
-        Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到；LINE 可以匯入補上）")
+        Text("・安裝之前的對話（登入聊天帳號，或匯入 LINE 可以補）")
+        Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到；登入聊天帳號就看得到）")
         Text("・關掉提醒的聊天室、正開著的聊天室：App 不會發通知，就記不到")
         Text("・照片、貼圖、語音：只會記下文字，例如「傳送了照片」")
         Text("・對方收回的訊息：已經記下來的會留著")

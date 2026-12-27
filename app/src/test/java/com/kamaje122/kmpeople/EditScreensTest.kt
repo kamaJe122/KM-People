@@ -108,6 +108,15 @@ class EditScreensTest {
         assertEquals(2, runBlocking { app.db.dao().messages().count { it.roomId == app.db.dao().rooms().single { r -> r.platform == "line" }.id } })
     }
 
+    @Test fun `接上 Beeper，不用等對方先傳就能傳`() {
+        val b = org.robolectric.Robolectric.setupContentProvider(FakeBeeper::class.java, "com.beeper.api")
+        b.chats += FakeBeeper.Chat("!1", "陳小明", "line", rows = mutableListOf(FakeBeeper.Row("a", "陳小明", "週末有空嗎", System.currentTimeMillis() - 90_000), FakeBeeper.Row("b", "", "有喔", System.currentTimeMillis() - 60_000, true)))
+        tap("設定"); tap("登入聊天帳號"); see("1️⃣ 安裝 Beeper"); shot("y1-off"); b.plug(); act.moveToState(Lifecycle.State.STARTED); act.moveToState(Lifecycle.State.RESUMED); runBlocking { app.beeper.sync() }; see("✅ 已接上 Beeper"); see("✅ LINE：1 個聊天室"); shot("y2-on")
+        ui.onNodeWithContentDescription("返回").performClick(); see("通知紀錄"); ui.onNodeWithText("聊天").performClick(); tap("陳小明"); see("直接回到 LINE"); see("有喔")
+        ui.onNode(hasSetTextAction()).performTextInput("六點見"); ui.onNodeWithContentDescription("送出").performClick(); wait("送出") { b.sent.size == 1 }; see("六點見"); shot("y3-chat")
+        assertEquals("!1" to "六點見", b.sent.single())
+    }
+
     @Test fun `打開自動備份，匯入的 LINE 檔也自動上傳`() = FakeDrive().use { d ->
         fun box(t: String) = ui.onNode(hasSetTextAction() and hasText(t)).performScrollTo()
         fun press() = ui.onNodeWithText("☁️ 登入並開始備份").performScrollTo().performClick()

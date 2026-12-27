@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
 import com.kamaje122.kmpeople.core.Avatars
+import com.kamaje122.kmpeople.core.Beeper
 import com.kamaje122.kmpeople.core.Cloud
 import com.kamaje122.kmpeople.core.Importer
 import com.kamaje122.kmpeople.core.PeopleEditor
@@ -27,11 +28,12 @@ class KmApp : Application() {
     val sync by lazy { PeopleSync(this) }
     val editor by lazy { PeopleEditor(this) }
     val importer by lazy { Importer(this) }
+    val beeper by lazy { Beeper(this) }
     val cloud by lazy { Cloud(this) }
     val updater by lazy { UpdateManager(this) }
 
     // 開機後系統會為了讀通知而叫醒 App，所以在這裡排就夠了，不用要開機權限
-    override fun onCreate() { super.onCreate(); if (settings.current.cloud) cloud.schedule() }
+    override fun onCreate() { super.onCreate(); if (settings.current.cloud) cloud.schedule(); if (settings.current.beeper) { beeper.watch(); beeper.poke() } }
 
     /** 讓啟動畫面的底色跟 App 主題一致，夜間打開不會先閃一片白（Android 12 以上）。 */
     fun applyNightMode() {
@@ -49,7 +51,7 @@ class KmApp : Application() {
 
     /** 清空手機裡的一切；Notion 和雲端上的備份不受影響。 */
     suspend fun wipe() {
-        sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); ReplyHub.clear(); importer.wipe()
+        beeper.wipe(); sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); ReplyHub.clear(); importer.wipe()
         // 放最後：可能要等正在上傳的那一份傳完
         cloud.turnOff()
     }
