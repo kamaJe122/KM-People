@@ -40,6 +40,7 @@ import com.kamaje122.kmpeople.ui.common.Clip
 import com.kamaje122.kmpeople.ui.common.KmButton
 import com.kamaje122.kmpeople.ui.common.Tone
 import com.kamaje122.kmpeople.ui.common.toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -72,7 +73,7 @@ fun AccountPage(vm: MainViewModel, id: String, platform: String, back: () -> Uni
         busy = true; error = ""; val old = before; val new = text
         // 用整個 App 的工作去做：中途離開畫面也會做完
         val job = vm.km.scope.async { runCatching { vm.km.editor.saveAccount(id, x, old, new) } }
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val r = job.await()
             busy = false
             r.onSuccess { toast(ctx, "✅ 已存到 Notion"); back() }.onFailure { e ->

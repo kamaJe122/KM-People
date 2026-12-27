@@ -32,7 +32,11 @@ class LineImportTest {
     private fun flat(t: String, f: String = "") = LineExport.parse(t, f).let { c -> c.name to c.lines.map { Triple(it.minute, it.sender, it.text) } }
     private val phone = "\uFEFF[LINE] 與陳小明的聊天記錄\r\n儲存日期： 2025/03/02 09:00\r\n\r\n2025/03/01（六）\r\n上午09:05\t陳小明\t早安\r\n下午12:10\t阿哲\t\"第一行\r\n10:30 這行不是新訊息\r\n說\"\"好\"\"\"\r\n下午12:11\t阿哲\t好\r\n下午12:11\t阿哲\t好\r\n下午12:12\t\t阿哲已收回訊息\r\n\r\n2025/03/02（日）\r\n上午12:01\t陳小明\t[照片]\r\n"
 
-    @Before fun up() { fakeKeystore(); ReplyHub.clear() }
+    @Before fun up() {
+        fakeKeystore(); ReplyHub.clear()
+        // FileProvider 把資料夾記在靜態變數裡，前一條測試的資料夾已經不在了
+        (androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
+    }
     @After fun down() = shutdown(app.scope)
 
     @Test fun `手機版：換行、連說兩次、收回、半夜十二點`() {
