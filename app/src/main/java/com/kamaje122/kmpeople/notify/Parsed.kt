@@ -1,5 +1,7 @@
 package com.kamaje122.kmpeople.notify
 
+import android.graphics.Bitmap
+import android.net.Uri
 import com.kamaje122.kmpeople.data.Platform
 
 /** 一則通知解析後的結果。 */
@@ -19,5 +21,5 @@ sealed interface Parsed {
         val styled: Boolean = false,
     ) : Parsed
 
-    data class Line(val sender: String, val text: String, val at: Long, val out: Boolean = false)
+    data class Line(val sender: String, val text: String, val at: Long, val out: Boolean = false, val uri: Uri? = null, val mime: String? = null, val picture: Bitmap? = null)
 }

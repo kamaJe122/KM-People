@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import com.kamaje122.kmpeople.KmApp
 import com.kamaje122.kmpeople.data.Platform
 import kotlinx.coroutines.CancellationException
@@ -56,7 +58,7 @@ class Beeper(private val app: KmApp) {
     }
 
     /** 清空手機資料時用：連「哪一間對哪一間」都忘掉 */
-    fun wipe() { turnOff(); prefs.edit().clear().apply(); retry.clear() }
+    fun wipe() { turnOff(); prefs.edit().clear().apply(); retry.clear(); synchronized(pics) { pics.clear() } }
 
     /** App 在背景時，靠 Beeper 說「有變動」和各平台的通知來更新。 */
     fun watch() {
@@ -77,13 +79,40 @@ class Beeper(private val app: KmApp) {
         again.set(true)
         while (again.get() && lock.tryLock()) {
             again.set(false)
-            try { pass(); _state.value = _state.value.copy(busy = "", why = "", at = System.currentTimeMillis()) }
+            try { pass(); placePictures(); _state.value = _state.value.copy(busy = "", why = "", at = System.currentTimeMillis()) }
             catch (e: CancellationException) { _state.value = _state.value.copy(busy = ""); throw e }
             catch (_: SecurityException) { fail("Beeper 不讓 KM 人脈讀取，請重新允許一次") }
             catch (e: NoAnswer) { fail("Beeper 沒有回應。請打開 Beeper 一次，確認已經登入") }
             catch (e: Exception) { fail("讀取 Beeper 時出錯（${e.javaClass.simpleName}）") }
             finally { lock.unlock() }
         }
+    }
+
+    // ── 照片：介面只給代號，但 Beeper 的通知裡有真的圖 ──
+    private class Pic(val sender: String, val conversation: String, val at: Long, val files: MutableList<Stored> = mutableListOf(), var tries: Int = 0)
+    private val pics = LinkedHashMap<String, Pic>()
+
+    fun pictures(sbn: StatusBarNotification) {
+        if (!on || !app.settings.current.media) return
+        val n = sbn.notification
+        app.scope.launch {
+            val s = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull() ?: return@launch
+            val conv = s.conversationTitle?.toString()?.trim().orEmpty()
+            for (m in s.messages) {
+                val uri = m.dataUri ?: continue; val who = m.person?.name?.toString()?.trim().orEmpty(); if (who.isEmpty()) continue
+                val p = synchronized(pics) { pics.getOrPut("$who|$conv|${m.timestamp}") { Pic(who, conv, m.timestamp) }.also { while (pics.size > 60) pics.remove(pics.keys.first()) } }
+                // 每次有新訊息，舊的圖也會跟著再來一次；拿兩次就夠了
+                if (p.tries >= 2) continue
+                p.tries++; app.media.take(uri, m.dataMimeType)?.let { f -> synchronized(pics) { if (p.files.none { it.file == f.file }) p.files += f } }
+            }
+            placePictures()
+        }
+    }
+
+    private suspend fun placePictures() {
+        val old = System.currentTimeMillis() - 1_800_000
+        for (p in synchronized(pics) { pics.values.filter { it.files.isNotEmpty() } }) for (f in synchronized(pics) { p.files.toList() })
+            if (!app.recorder.beeperPicture(p.sender, p.conversation, p.at, f) || p.at < old) synchronized(pics) { p.files.remove(f) }
     }
 
     private fun fail(why: String) { _state.value = _state.value.copy(busy = "", why = why) }
@@ -209,7 +238,7 @@ class Beeper(private val app: KmApp) {
             }
         }
 
-        /** 照片只給代號、讀不到圖，所以和通知一樣只寫文字 */
+        /** 照片只給代號、讀不到圖，先寫文字；圖從通知來，見 [pictures] */
         fun body(type: String, text: String, image: String, video: String): String {
             val t = type.uppercase()
             val tag = when {

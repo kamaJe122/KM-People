@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.BuildConfig
 import com.kamaje122.kmpeople.core.Cloud
+import com.kamaje122.kmpeople.core.Media
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.SyncState
 import com.kamaje122.kmpeople.data.AppSettings
@@ -228,10 +230,17 @@ private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { file = uri; ask = "import" } }
 
+    var used by remember { mutableStateOf(0L) }; var clear by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { vm.km.media.size() } }
     Block("保留") {
         Text("目前有 $count 則訊息")
         ValueRow("對話保留多久", KEEP.name(s.keepDays), "超過的會自動刪掉") { pick = true }
     }
+    Block("照片和檔案") {
+        SwitchRow("自動存下照片", "對方傳照片來、通知裡有圖時，放進聊天室", s.media) { on -> vm.set { it.copy(media = on) } }
+        Text("用了 ${Media.size(used)}。在 LINE、IG 或相簿按「分享」→ KM 人脈，也可以放進來。備份檔不包含照片和檔案。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (used > 0) KmButton("刪掉全部照片和檔案", { clear = true }, Modifier.fillMaxWidth(), "🧹", Tone.OUTLINE)
+    }
+    if (clear) ConfirmDialog("刪掉全部照片和檔案？", "只刪 KM 人脈裡的，文字對話都留著。原本 App 裡的不受影響。", "刪掉", { clear = false }) { clear = false; vm.io { vm.km.recorder.clearMedia(); used = 0 } }
     Block("匯入") {
         Text("把以前的 LINE 對話放進來。", style = MaterialTheme.typography.bodyMedium)
         KmButton("匯入 LINE 聊天記錄", { vm.km.importer.reset(); go("import") }, Modifier.fillMaxWidth(), "📥")
@@ -284,12 +293,13 @@ private fun About(vm: MainViewModel) {
         Text("・把同一個人的 ${Platform.names}放在一起")
         Text("・對方傳來訊息後直接在這裡回")
         Text("・App 沒打開也會繼續記")
+        Text("・通知裡有圖的照片，自動放進聊天室")
     }
     Block("🚫 做不到（手機系統的限制）") {
         Text("・安裝之前的對話（登入聊天帳號，或匯入 LINE 可以補）")
         Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到；登入聊天帳號就看得到）")
         Text("・關掉提醒的聊天室、正開著的聊天室：App 不會發通知，就記不到")
-        Text("・照片、貼圖、語音：只會記下文字，例如「傳送了照片」")
+        Text("・以前的照片、檔案、語音不會自動進來（在原本的 App 按分享 → KM 人脈就能放進來）")
         Text("・對方收回的訊息：已經記下來的會留著")
         Text("・簡訊裡的驗證碼：等於臨時密碼，故意不記")
     }

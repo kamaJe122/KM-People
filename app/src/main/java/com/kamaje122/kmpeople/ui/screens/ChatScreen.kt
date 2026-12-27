@@ -1,6 +1,9 @@
 package com.kamaje122.kmpeople.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kamaje122.kmpeople.core.Beeper
+import com.kamaje122.kmpeople.core.Media
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.Recorder
 import com.kamaje122.kmpeople.core.ReplyHub
@@ -108,6 +113,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     var limit by rememberSaveable { mutableIntStateOf(200) }
     var menu by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> if (l.isNotEmpty()) { vm.receive(l); go("attach/$key") } }
     // 資料庫在背景執行緒送資料來，畫面的狀態一律在主執行緒改
     val all by remember(key, limit) { vm.messages(t, limit) }.collectAsStateWithLifecycle(null, context = Dispatchers.Main.immediate)
     val rows = all?.filter { platform.isEmpty() || it.platform == platform }
@@ -139,6 +145,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
                             if (t.unknown) entry("❓ 這是誰？") { go("link/$key") }
                             (t.platforms + Platform.entries.filter { ReplyHub.webLink(it, t.person) != null }).distinct().forEach { p -> entry("↗️ 打開 ${p.label}") { ReplyHub.open(ctx, p, t.roomOf(p)?.id, t.person)?.let { toast(ctx, it) } } }
                             entry(if (t.pinned) "📌 取消置頂" else "📌 置頂") { vm.pin(t) }
+                            if (t.rooms.isNotEmpty()) entry("📎 放進照片或檔案") { pickFiles.launch(arrayOf("*/*")) }
                             if (t.rooms.isNotEmpty()) entry("📤 匯出這段對話") { scope.launch { share(ctx, t, withContext(Dispatchers.IO) { vm.transcript(t) }) } }
                             if (t.rooms.isNotEmpty()) entry("🗑 刪除對話紀錄") { delete = true }
                         }
@@ -235,7 +242,11 @@ private fun EmptyChat(t: ChatThread) {
 @Composable
 private fun Messages(vm: MainViewModel, t: ChatThread, rows: List<MessageRow>, more: Boolean, onMore: () -> Unit) {
     val state = rememberLazyListState(); val c = LocalChat.current
-    val newest = rows.first().id
+    val newest = rows.first().id; val ctx = LocalContext.current
+    var full by remember { mutableStateOf<MessageRow?>(null) }; var fillId by rememberSaveable { mutableLongStateOf(0L) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val id = fillId; if (u != null) vm.io { val f = vm.km.media.take(u); if (f != null) vm.km.recorder.fill(id, f) else withContext(Dispatchers.Main) { toast(ctx, "這個檔案打不開") } } }
+    fun show(m: MessageRow) { if (Media.isPicture(m.file)) full = m else if (!vm.km.media.open(ctx, m.file, m.fileName)) toast(ctx, "沒有可以打開它的 App") }
+    full?.let { m -> PictureDialog(m.file, m.fileName) { full = null } }
     // 新訊息進來時，如果本來就在最底下，就跟著捲下去
     LaunchedEffect(newest) { if (state.firstVisibleItemIndex <= 2) state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp), state, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)) {
@@ -247,7 +258,7 @@ private fun Messages(vm: MainViewModel, t: ChatThread, rows: List<MessageRow>, m
                 if (newDay) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(12.dp), color = c.onWall.copy(alpha = .16f)) { Text(When.day(When.date(m.at)), Modifier.padding(12.dp, 3.dp), color = c.onWall, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium) }
                 }
-                Bubble(vm, t, m, first)
+                Bubble(vm, t, m, first, { show(m) }) { fillId = m.id; pick.launch(arrayOf(if (Media.kindOf(m.text) == "照片") "image/*" else "*/*")) }
             }
         }
         item("top") {
@@ -260,10 +271,11 @@ private fun Messages(vm: MainViewModel, t: ChatThread, rows: List<MessageRow>, m
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(vm: MainViewModel, t: ChatThread, m: MessageRow, first: Boolean) {
+private fun Bubble(vm: MainViewModel, t: ChatThread, m: MessageRow, first: Boolean, show: () -> Unit, fill: () -> Unit) {
     val ctx = LocalContext.current; val c = LocalChat.current; val p = Platform.of(m.platform)
     var menu by remember { mutableStateOf(false) }
-    val activity = m.kind == Message.KIND_ACTIVITY
+    val activity = m.kind == Message.KIND_ACTIVITY; val has = m.file.isNotEmpty(); val missing = !has && !activity && Media.kindOf(m.text).let { it != null && it != "貼圖" }
+    val inBeeper = m.roomId in vm.km.beeper.links.collectAsStateWithLifecycle().value
     Row(Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 3.dp), horizontalArrangement = if (m.out) Arrangement.End else Arrangement.Start) {
         if (!m.out) {
             if (first) Avatar(if (t.isGroup) m.sender else t.name, if (t.isGroup) m.sender else t.key, if (t.isGroup) emptyList() else listOf(m.roomId) + t.rooms.map { it.id }, 36.dp, emoji = if (t.isGroup) "" else t.person?.icon.orEmpty()) else Spacer(Modifier.size(36.dp))
@@ -279,12 +291,21 @@ private fun Bubble(vm: MainViewModel, t: ChatThread, m: MessageRow, first: Boole
                         color = if (activity) MaterialTheme.colorScheme.tertiaryContainer else if (m.out) c.mine else c.theirs, contentColor = if (activity) MaterialTheme.colorScheme.onTertiaryContainer else if (m.out) c.onMine else c.onTheirs,
                         modifier = Modifier.widthIn(max = 280.dp),
                     ) {
-                        Column(Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = "複製或刪除").padding(12.dp, 8.dp)) {
+                        Column(Modifier.combinedClickable(onClick = { if (has) show() else if (missing) menu = true }, onLongClick = { menu = true }, onLongClickLabel = "複製或刪除").padding(12.dp, 8.dp)) {
                             if (activity) Text("🔔 貼文互動", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                            Text(m.text, style = MaterialTheme.typography.bodyLarge)
+                            if (has) MediaBox(m.file, m.fileName)
+                            val words = if (!has) m.text else Media.caption(m.text).let { if (it == m.fileName) "" else it }
+                            if (words.isNotEmpty()) Text(words, style = MaterialTheme.typography.bodyLarge)
+                            if (missing) Text("點一下看怎麼打開", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     DropdownMenu(menu, { menu = false }) {
+                        if (missing) {
+                            if (inBeeper) DropdownMenuItem({ Text("🐝 到 Beeper 看") }, { menu = false; ctx.packageManager.getLaunchIntentForPackage(Beeper.PKG)?.let { ReplyHub.start(ctx, it) } })
+                            if (p != null) DropdownMenuItem({ Text("↗️ 到 ${p.label} 看") }, { menu = false; ReplyHub.open(ctx, p, m.roomId, t.person)?.let { toast(ctx, it) } })
+                            DropdownMenuItem({ Text("📎 從手機選檔案補上") }, { menu = false; fill() })
+                        }
+                        if (has) DropdownMenuItem({ Text("📤 分享") }, { menu = false; vm.km.media.share(ctx, m.file, m.fileName) })
                         DropdownMenuItem({ Text("📋 複製") }, { menu = false; Clip.copy(ctx, m.text, "已複製") })
                         DropdownMenuItem({ Text("🗑 刪除這則紀錄") }, { menu = false; vm.deleteMessage(m) })
                     }
