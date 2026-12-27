@@ -151,12 +151,12 @@ class UpdateManager(private val context: Context) {
         context.startActivity(intent)
     }
 
-    /** 這支 App 的簽章指紋（SHA-256），可以和 README 上的對照。 */
+    /** 這支 App 的簽章指紋，可以和 README 上的對照。 */
     @Suppress("DEPRECATION")
-    fun signature(): String = runCatching {
+    fun signature(kind: String = "SHA-256"): String = runCatching {
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         val cert = info.signingInfo!!.apkContentsSigners.first().toByteArray()
-        MessageDigest.getInstance("SHA-256").digest(cert).joinToString(":") { "%02X".format(it) }
+        MessageDigest.getInstance(kind).digest(cert).joinToString(":") { "%02X".format(it) }
     }.getOrDefault("讀不到")
 
     companion object {

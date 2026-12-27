@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.BuildConfig
+import com.kamaje122.kmpeople.core.Cloud
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.SyncState
 import com.kamaje122.kmpeople.data.AppSettings
@@ -71,7 +72,7 @@ private val KEEP = listOf(0 to "永久", 365 to "一年", 180 to "半年", 90 to
 private val LOCKS = listOf(0 to "馬上", 30 to "30 秒後", 120 to "2 分鐘後", 600 to "10 分鐘後")
 private fun <T> List<Pair<T, String>>.name(v: T) = firstOrNull { it.first == v }?.second ?: "$v"
 
-private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
+private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
 
 /** 設定總覽：每一格直接看得到目前的狀態。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,7 +91,7 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
                 Entry("🔔", "通知紀錄", if (!access) "⚠️ 還沒打開" else "記錄中・" + Platform.entries.filter { it.id !in s.off }.joinToString("、") { it.label }) { go("settings/notify") }
             }
             Block("隱私") { Entry("🔐", "隱私與上鎖", if (s.locked) "已上鎖" else "沒有上鎖") { go("settings/privacy") } }
-            Block("資料") { Entry("💾", "資料與備份", "$count 則訊息・保留${KEEP.name(s.keepDays)}") { go("settings/data") } }
+            Block("資料") { Entry("💾", "資料與備份", "$count 則訊息・" + if (Cloud.trouble(s)) "⚠️ 雲端備份停住了" else if (s.cloud) "☁️ 自動備份中" else "保留${KEEP.name(s.keepDays)}") { go("settings/data") } }
             Block("更新") { Entry("🎁", "更新", if (update is UpdateState.Available) "有新版本！" else "目前 ${BuildConfig.VERSION_NAME}") { go("settings/update") } }
             Block("關於") { Entry("ℹ️", "關於", "做得到和做不到的事") { go("settings/about") }; Entry("🧭", "重看設定教學", "") { go("setup") } }
         }
@@ -113,7 +114,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
                 "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
-                "trace" -> TracePage(vm); else -> About(vm)
+                "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); else -> About(vm)
             }
         }
     }
@@ -201,9 +202,9 @@ private fun Privacy(vm: MainViewModel, s: AppSettings) {
         SwitchRow("禁止截圖", "切換 App 時也看不到內容", s.secureScreen) { on -> vm.set { it.copy(secureScreen = on) } }
     }
     Block("資料放在哪裡") {
-        Text("📱 對話和通訊錄：只在這支手機，不會自動備份到 Google 雲端。")
-        Text("🔑 Notion 金鑰、身分證字號、收入：另外加密，只有這支手機解得開。")
-        Text("🌐 只會連兩個地方：Notion（通訊錄）和 GitHub（檢查更新）。")
+        Text("📱 對話和通訊錄：只在這支手機" + if (s.cloud) "，還有你自己的 Google 雲端（對話加密後才上傳）。" else "，不會上傳。")
+        Text("🔑 Notion 金鑰、備份密碼、身分證字號、收入：另外加密，只有這支手機解得開。")
+        Text("🌐 只會連這幾個地方：Notion（通訊錄）、GitHub（檢查更新）" + if (s.cloud) "、Google（自動備份）。" else "。打開自動備份才會連 Google。")
     }
     if (pin) PinDialog(vm) { pin = false }
     if (pick) PickDialog("離開多久後鎖上", LOCKS, s.lockAfterSec, { pick = false }) { v -> vm.set { it.copy(lockAfterSec = v) }; pick = false }
@@ -233,7 +234,10 @@ private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
         Text("把以前的 LINE 對話放進來。", style = MaterialTheme.typography.bodyMedium)
         KmButton("匯入 LINE 聊天記錄", { vm.km.importer.reset(); go("import") }, Modifier.fillMaxWidth(), "📥")
     }
-    Block("備份") {
+    Block("自動備份") {
+        ValueRow("Google 雲端", if (!s.cloud) "沒有打開" else if (Cloud.trouble(s)) "⚠️ 停住了" else if (s.cloudAt == 0L) "已打開" else When.ago(s.cloudAt), "每天自動存一份到你的雲端硬碟") { go("settings/cloud") }
+    }
+    Block("自己備份") {
         Text("對話和「誰是誰」存成一個加密檔。通訊錄不用備份，重新連接 Notion 就有。", style = MaterialTheme.typography.bodyMedium)
         KmButton(if (busy) "處理中…" else "備份成檔案", { ask = "export" }, Modifier.fillMaxWidth(), "💾", enabled = !busy && count > 0)
         KmButton("從檔案還原", { open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), "📂", Tone.OUTLINE, !busy)
