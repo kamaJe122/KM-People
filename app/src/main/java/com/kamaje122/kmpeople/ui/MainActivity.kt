@@ -1,5 +1,7 @@
 package com.kamaje122.kmpeople.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -15,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.km
 import com.kamaje122.kmpeople.ui.common.LockGate
 import com.kamaje122.kmpeople.ui.common.toast
@@ -22,6 +27,7 @@ import com.kamaje122.kmpeople.ui.screens.AccountPage
 import com.kamaje122.kmpeople.ui.screens.ChatScreen
 import com.kamaje122.kmpeople.ui.screens.EditScreen
 import com.kamaje122.kmpeople.ui.screens.HomeScreen
+import com.kamaje122.kmpeople.ui.screens.ImportPage
 import com.kamaje122.kmpeople.ui.screens.LinkScreen
 import com.kamaje122.kmpeople.ui.screens.NewFieldPage
 import com.kamaje122.kmpeople.ui.screens.ProfileScreen
@@ -29,13 +35,15 @@ import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
 import com.kamaje122.kmpeople.ui.theme.KmTheme
 
-/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、link/聊天室、settings/分類。 */
+/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、import、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 轉螢幕、從最近使用的 App 回來，會拿到同一份分享，不要再匯入一次
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
         setContent {
             KmTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -43,6 +51,8 @@ class MainActivity : ComponentActivity() {
                     var stack by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) {
                         mutableStateOf(if (km.settings.current.setupDone) listOf("home") else listOf("home", "setup"))
                     }
+                    val shared by vm.shared.collectAsStateWithLifecycle()
+                    LaunchedEffect(shared) { if (shared) { vm.shared.value = false; stack = stack.filter { it != "import" } + "import" } }
                     val holder = rememberSaveableStateHolder()
                     LockGate {
                         val go: (String) -> Unit = { if (stack.last() != it) stack = stack + it }
@@ -67,6 +77,7 @@ class MainActivity : ComponentActivity() {
                                     stack = if (arg.isEmpty()) stack.dropLast(1) + "profile/$person" else stack.filter { !it.startsWith("new") && !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person"
                                 }
                                 "field" -> NewFieldPage(vm, back) { _, name -> toast(this@MainActivity, "Notion 已經多了「$name」這個欄位"); back() }
+                                "import" -> ImportPage(vm, back) { key -> stack = listOf("home", "chat/$key") }
                                 "settings" -> SettingsPage(vm, arg, go, back)
                                 else -> HomeScreen(vm, go)
                             }
@@ -75,5 +86,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
+
+    private fun receive(i: Intent) {
+        if (i.action != Intent.ACTION_SEND) return
+        val uri = IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
+        if (uri == null) { toast(this, "只能收 LINE 的聊天記錄檔案"); return }
+        vm.importFile(uri); vm.shared.value = true
     }
 }

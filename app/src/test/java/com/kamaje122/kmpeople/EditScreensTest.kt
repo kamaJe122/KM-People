@@ -98,6 +98,16 @@ class EditScreensTest {
         assertEquals("""{"properties":{"Phone":{"phone_number":"0911-222-333"}}}""", w.writes().single().second.toString())
     }
 
+    @Test fun `LINE 分享檔案進來，選哪個是我，匯入後打開聊天室`() {
+        shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "com.google.android.apps.docs" })
+        val uri = android.net.Uri.parse("content://jp.naver.line.files/7")
+        shadowOf(app.contentResolver).registerInputStream(uri, "[LINE] 與陳小明的聊天記錄\n\n2025/03/01（六）\n下午03:00\t陳小明\t週末有空嗎\n下午03:01\t阿哲\t有喔".byteInputStream())
+        act.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_STREAM, uri)) }
+        see("哪一個是你？"); shot("i1-ready"); shadowOf(app).clearNextStartedActivities()
+        tap("📥 匯入"); see("新增 2 則"); shot("i2-done"); tap("再匯入一個"); see("在 LINE 裡這樣做"); shot("i3-how")
+        assertEquals(2, runBlocking { app.db.dao().messages().count { it.roomId == app.db.dao().rooms().single { r -> r.platform == "line" }.id } })
+    }
+
     @Test fun `從個人資料加 Discord，寫回 Notion 後就變成打開`() {
         tap("通訊錄"); tap("陳小明"); ui.onNodeWithText("陳小明").performClick(); see("聊天平台"); shot("p1-platforms")
         ui.onNode(hasContentDescription("加 DC") and hasClickAction()).performScrollTo().performClick(); see("陳小明 的 Discord"); ui.onNode(hasSetTextAction()).performTextInput("https://discord.com/users/123456789012345678"); shot("p2-discord")

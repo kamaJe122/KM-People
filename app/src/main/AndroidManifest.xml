@@ -25,6 +25,8 @@
         <package android:name="com.asus.message" />
         <package android:name="com.sonyericsson.conversations" />
         <package android:name="com.oneplus.mms" />
+        <!-- 雲端硬碟：匯入的檔案可以順便存一份 -->
+        <package android:name="com.google.android.apps.docs" />
         <!-- KM 行事曆：第 2 步可以直接打開它，複製同一把 Notion 金鑰 -->
         <package android:name="io.github.kamaje122.calwidget" />
     </queries>
@@ -48,6 +50,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- LINE「傳送聊天記錄」→ 選 KM 人脈 -->
+            <intent-filter android:label="@string/import_line">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
 

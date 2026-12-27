@@ -30,6 +30,9 @@ data class AppSettings(
     val secureScreen: Boolean = false,
     // 資料：0 = 永久保留
     val keepDays: Int = 0,
+    // 匯入 LINE：我在 LINE 的名字；匯入後順便存到雲端硬碟
+    val lineName: String = "",
+    val drive: Boolean = true,
     // 更新
     val autoUpdate: Boolean = true,
     val lastUpdateCheck: Long = 0,
@@ -41,7 +44,7 @@ data class AppSettings(
         put("notionDb", notionDb); put("notionDbName", notionDbName); put("lastSync", lastSync); put("syncHours", syncHours)
         put("off", JSONArray(off.toList())); put("groups", groups); put("activity", activity); put("autoMatch", autoMatch)
         put("pinHash", pinHash); put("biometric", biometric); put("lockAfterSec", lockAfterSec); put("secureScreen", secureScreen)
-        put("keepDays", keepDays); put("autoUpdate", autoUpdate); put("lastUpdateCheck", lastUpdateCheck)
+        put("keepDays", keepDays); put("lineName", lineName); put("drive", drive); put("autoUpdate", autoUpdate); put("lastUpdateCheck", lastUpdateCheck)
     }
 
     companion object {
@@ -53,7 +56,7 @@ data class AppSettings(
                 o.optJSONArray("off")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: d.off,
                 o.optBoolean("groups", true), o.optBoolean("activity", true), o.optBoolean("autoMatch", true),
                 o.optString("pinHash"), o.optBoolean("biometric", true), o.optInt("lockAfterSec", d.lockAfterSec).coerceIn(0, 3600), o.optBoolean("secureScreen"),
-                o.optInt("keepDays").coerceAtLeast(0), o.optBoolean("autoUpdate", true), o.optLong("lastUpdateCheck"),
+                o.optInt("keepDays").coerceAtLeast(0), o.optString("lineName"), o.optBoolean("drive", true), o.optBoolean("autoUpdate", true), o.optLong("lastUpdateCheck"),
             )
         }
     }
