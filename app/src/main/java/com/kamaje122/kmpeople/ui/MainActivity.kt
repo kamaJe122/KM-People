@@ -24,6 +24,7 @@ import com.kamaje122.kmpeople.km
 import com.kamaje122.kmpeople.ui.common.LockGate
 import com.kamaje122.kmpeople.ui.common.toast
 import com.kamaje122.kmpeople.ui.screens.AccountPage
+import com.kamaje122.kmpeople.ui.screens.AttachPage
 import com.kamaje122.kmpeople.ui.screens.ChatScreen
 import com.kamaje122.kmpeople.ui.screens.EditScreen
 import com.kamaje122.kmpeople.ui.screens.HomeScreen
@@ -41,7 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、import、link/聊天室、settings/分類。 */
+/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、import、attach/聊天室、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
@@ -61,6 +62,8 @@ class MainActivity : ComponentActivity() {
                     }
                     val shared by vm.shared.collectAsStateWithLifecycle()
                     LaunchedEffect(shared) { if (shared) { vm.shared.value = false; stack = stack.filter { it != "import" } + "import" } }
+                    val files by vm.files.collectAsStateWithLifecycle()
+                    LaunchedEffect(files) { if (files) { vm.files.value = false; stack = stack.filter { !it.startsWith("attach") && it != "import" } + "attach" } }
                     val holder = rememberSaveableStateHolder()
                     LockGate {
                         val go: (String) -> Unit = { if (stack.last() != it) stack = stack + it }
@@ -86,6 +89,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 "field" -> NewFieldPage(vm, back) { _, name -> toast(this@MainActivity, "Notion 已經多了「$name」這個欄位"); back() }
                                 "import" -> ImportPage(vm, back) { key -> stack = listOf("home", "chat/$key") }
+                                "attach" -> AttachPage(vm, arg, back) { key -> stack = if (arg.isEmpty()) listOf("home", "chat/$key") else stack.dropLast(1) }
                                 "settings" -> SettingsPage(vm, arg, go, back)
                                 else -> HomeScreen(vm, go)
                             }
@@ -99,9 +103,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
 
     private fun receive(i: Intent) {
-        if (i.action != Intent.ACTION_SEND) return
-        val uri = IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
-        if (uri == null) { toast(this, "只能收 LINE 的聊天記錄檔案"); return }
-        vm.importFile(uri); vm.shared.value = true
+        val many = i.action == Intent.ACTION_SEND_MULTIPLE; if (!many && i.action != Intent.ACTION_SEND) return
+        val uris = if (many) IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty() else listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java))
+        if (uris.isEmpty()) { toast(this, "只能收照片、檔案或 LINE 的聊天記錄"); return }
+        // 純文字和壓縮檔先當成 LINE 聊天記錄；讀了不是，畫面上可以改放進聊天室
+        val type = i.type.orEmpty()
+        if (!many && (type == "text/plain" || type == "application/zip" || type == "application/octet-stream" && uris[0].toString().lowercase().let { it.endsWith(".txt") || it.endsWith(".zip") })) { vm.importFile(uris[0]); vm.shared.value = true }
+        else { vm.receive(uris); vm.files.value = true }
     }
 }

@@ -117,6 +117,18 @@ class EditScreensTest {
         assertEquals("!1" to "六點見", b.sent.single())
     }
 
+    @Test fun `照片和檔案分享進來，選人，聊天室裡看得到`() {
+        fun art(): ByteArray { val b = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF7EC8E3.toInt()); val p = android.graphics.Paint(1); p.color = 0xFFFFD54F.toInt(); drawCircle(680f, 170f, 80f, p); p.color = 0xFF3E8E5A.toInt(); drawRect(0f, 420f, 900f, 600f, p) }; return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray() }
+        val pic = give("p", art()); val doc = give("d", ByteArray(230_000) { 1 })
+        val i = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(pic, doc))
+        act.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, i) }
+        see("放進誰的聊天室？"); wait("照片") { ui.onAllNodes(hasContentDescription("照片")).fetchSemanticsNodes().isNotEmpty() }; shot("m1-attach"); tap("阿德")
+        wait("聊天室裡的照片") { ui.onAllNodes(hasContentDescription("照片")).fetchSemanticsNodes().isNotEmpty() }; see("點一下打開"); shot("m2-chat")
+        ui.onNode(hasContentDescription("照片")).performClick(); see("用別的 App 打開"); shot("m3-full"); tap("關閉")
+        val room = runBlocking { dao.rooms().single().id }; assertEquals(2, runBlocking { dao.messages().count { it.file.isNotEmpty() } })
+        runBlocking { app.recorder.record("com.discord", styled(app, listOf(Triple("阿德", "[照片]", System.currentTimeMillis())), shortcut = "d1"), System.currentTimeMillis()) }; tap("點一下看怎麼打開"); see("到 DC 看"); see("從手機選檔案補上"); shot("m4-missing"); assertTrue(room.isNotEmpty())
+    }
+
     @Test fun `打開自動備份，匯入的 LINE 檔也自動上傳`() = FakeDrive().use { d ->
         fun box(t: String) = ui.onNode(hasSetTextAction() and hasText(t)).performScrollTo()
         fun press() = ui.onNodeWithText("☁️ 登入並開始備份").performScrollTo().performClick()

@@ -62,7 +62,7 @@ class Recorder(private val app: KmApp) {
 
         var room = find(r) ?: link(ChatRoom(roomId(platform, r.rawKey), platform.id, r.name, r.isGroup, firstAt = r.messages.first().at), dao.people())
         room = room.copy(name = r.name)
-        val recent = dao.recent(room.id, 60); val bee = app.beeper.linked(room.id)
+        val recent = dao.recent(room.id, 60).filter { !it.uniq.startsWith(ATTACHED) }.toMutableList(); val bee = app.beeper.linked(room.id)
         var added = 0; var incoming = 0
         dao.upsertRoom(room)
         for (m in r.messages) {
@@ -70,8 +70,20 @@ class Recorder(private val app: KmApp) {
             // 從本 App 送出的回覆，原本的 App 會再放進通知一次；時間差幾秒，不要記兩遍
             // 有接 Beeper 的聊天室也放寬：同一則在兩邊的時間會差一點，漏掉的 Beeper 會補
             val near = if (m.out || bee) 120_000L else 1_500L
-            if (recent.any { it.text == m.text && it.out == m.out && (it.out || it.sender == sender) && kotlin.math.abs(it.at - m.at) <= near }) continue
-            val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}")))
+            val pic = s.media && (m.uri != null || m.picture != null); fun Message.off() = kotlin.math.abs(at - m.at)
+            // 圖常常慢一步：先來一則只有字的，過一會兒同一則才補上圖
+            val same = recent.filter { o -> o.out == m.out && (o.out || o.sender == sender) && (o.text == m.text || bee && sameMedia(o.text, m.text)) && (o.off() <= near || pic && o.file.isEmpty() && Media.kindOf(m.text) != null && o.off() <= 30_000) }
+            var got: Stored? = null
+            if (!pic) { if (same.isNotEmpty()) continue }
+            else {
+                if (same.any { it.off() <= 1_500 && it.file.isNotEmpty() }) continue
+                got = if (m.uri != null) app.media.take(m.uri, m.mime) else app.media.take(m.picture!!)
+                if (got != null && same.any { it.file == got.file }) continue
+                val hit = same.filter { it.file.isEmpty() }.minByOrNull { it.off() }
+                if (hit != null) { if (got != null) { dao.setFile(hit.id, got.file, got.label); recent[recent.indexOf(hit)] = hit.copy(file = got.file) }; continue }
+                if (got == null && same.isNotEmpty()) continue
+            }
+            val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}"), file = got?.file.orEmpty(), fileName = got?.label.orEmpty()))
             if (id > 0) { added++; if (!m.out) incoming++; if (m.at >= room.lastAt) room = room.copy(lastAt = m.at, lastText = preview(r, sender, m.text), lastOut = m.out) }
         }
         val watching = incoming > 0 && isOpen(room)
@@ -148,7 +160,7 @@ class Recorder(private val app: KmApp) {
 
         // 已經有的訊息用「內容＋是不是我」分組，配到一則就拿掉一則，連說兩次「好」才不會少一則
         val have = dao.messagesOf(room.id).filter { it.kind == Message.KIND_CHAT }.groupByTo(HashMap()) { it.out to it.text }
-        val media = have.values.flatten().filter { m -> MEDIA.values.any { it in m.text } }.toMutableList()
+        val media = have.values.flatten().filter { m -> Media.kindOf(m.text) != null }.toMutableList()
         val nth = HashMap<String, Int>(); val inMinute = HashMap<Long, Int>(); val fresh = ArrayList<Message>()
         for (l in keep) {
             val out = l.sender == me; val sender = if (out) "" else l.sender
@@ -158,7 +170,7 @@ class Recorder(private val app: KmApp) {
             val same = have[out to l.text]; val hit = same?.filter { it.near() }?.minByOrNull { kotlin.math.abs(it.at - l.minute) }
             if (hit != null) { same.remove(hit); continue }
             // 同一張照片，通知寫「傳送了照片」，檔案寫「[照片]」
-            val pic = MEDIA[l.text]?.let { w -> media.firstOrNull { it.out == out && w in it.text && it.near() } }
+            val pic = Media.TAGS[l.text]?.let { w -> media.firstOrNull { it.out == out && Media.kindOf(it.text) == w && it.near() } }
             if (pic != null) { media.remove(pic); continue }
             fresh += Message(roomId = room.id, sender = sender, text = l.text, at = l.minute + minOf(i * 100L, 59_900L), out = out, uniq = hash("$key|$n"))
         }
@@ -189,12 +201,11 @@ class Recorder(private val app: KmApp) {
         var r = dao.room(room) ?: return@withLock 0
         if (rows.isEmpty()) return@withLock 0
         val near = 120_000L; val have = dao.between(room, rows.minOf { it.at } - near, rows.maxOf { it.at } + near)
-        val known = have.mapTo(HashSet()) { it.uniq }; val pool = have.filter { !it.uniq.startsWith(Beeper.PREFIX) && it.kind == Message.KIND_CHAT }.toMutableList()
+        val known = have.mapTo(HashSet()) { it.uniq }; val pool = have.filter { !it.uniq.startsWith(Beeper.PREFIX) && !it.uniq.startsWith(ATTACHED) && it.kind == Message.KIND_CHAT }.toMutableList()
         val fresh = ArrayList<Message>()
         for (m in rows.sortedBy { it.at }) {
             val uniq = Beeper.PREFIX + m.id; if (!known.add(uniq)) continue
-            val word = MEDIA.entries.firstOrNull { m.text.startsWith(it.key) }?.value
-            val hit = pool.filter { it.out == m.out && kotlin.math.abs(it.at - m.at) <= near && (it.text.trim() == m.text || word != null && word in it.text) }
+            val hit = pool.filter { it.out == m.out && kotlin.math.abs(it.at - m.at) <= near && (it.text.trim() == m.text || sameMedia(it.text, m.text)) }
                 .minWithOrNull(compareBy({ it.sender != m.sender }, { kotlin.math.abs(it.at - m.at) }))
             if (hit != null) { pool.remove(hit); dao.claim(hit.id, uniq, m.at, if (r.isGroup) m.sender else hit.sender) }
             else fresh += Message(roomId = room, sender = m.sender, text = m.text, at = m.at, out = m.out, uniq = uniq)
@@ -207,19 +218,62 @@ class Recorder(private val app: KmApp) {
     /** 在 Beeper 或別的裝置看過了 */
     suspend fun seenElsewhere(room: String) = lock.withLock { dao.room(room)?.let { if (it.unread > 0) dao.upsertRoom(it.copy(unread = 0)) } }
 
-    suspend fun deleteMessage(id: Long, room: String) = lock.withLock { dao.message(id)?.let { app.beeper.deletedMessage(it.uniq) }; dao.deleteMessage(id); refreshLast(room) }
+    suspend fun deleteMessage(id: Long, room: String) = lock.withLock { 
+        val m = dao.message(id); m?.let { app.beeper.deletedMessage(it.uniq) }; dao.deleteMessage(id); m?.let { drop(it.file) }; refreshLast(room)
+    }
+
+    /** 沒有別則訊息用到，就把檔案刪掉 */
+    private suspend fun drop(file: String) { if (file.isNotEmpty() && dao.uses(file) == 0) app.media.delete(file) }
+
+    // ── 照片和檔案 ──
+
+    /** 使用者自己放進來的。 @return 放了幾個 */
+    suspend fun attach(room: String, files: List<Stored>, out: Boolean): Int = lock.withLock {
+        val r = dao.room(room) ?: return@withLock 0; val now = System.currentTimeMillis()
+        val n = files.filterIndexed { i, f -> dao.insert(Message(roomId = room, sender = if (out || r.isGroup) "" else r.name, text = Media.text(f), at = now + i, out = out, uniq = ATTACHED + hash("$room|$now|$i"), file = f.file, fileName = f.label)) > 0 }.size
+        refreshLast(room); n
+    }
+
+    /** 那一則只有「[照片]」，補上圖 */
+    suspend fun fill(id: Long, f: Stored) = lock.withLock { val old = dao.message(id) ?: return@withLock; dao.setFile(id, f.file, f.label); if (old.file != f.file) drop(old.file) }
+
+    suspend fun clearMedia() = lock.withLock { dao.clearFiles(); app.media.clear() }
+
+    /**
+     * Beeper 的通知帶來的照片：靠「誰、什麼時候」找到那一則。找到兩間以上就不放，免得放錯人。
+     * @return 要不要再等（那一則可能還沒讀進來）
+     */
+    suspend fun beeperPicture(sender: String, conversation: String, at: Long, f: Stored): Boolean = lock.withLock {
+        val rooms = dao.rooms().associateBy { it.id }
+        val fits = dao.fromBeeper(at - 15_000, at + 15_000).filter { m ->
+            val r = rooms[m.roomId] ?: return@filter false
+            Media.kindOf(m.text) != null && if (r.isGroup) m.sender == sender && (conversation.isEmpty() || conversation == r.name) else m.sender == sender || r.name == sender
+        }
+        if (fits.isEmpty()) return@withLock true
+        if (fits.distinctBy { it.roomId }.size > 1) return@withLock false
+        val m = fits.minBy { kotlin.math.abs(it.at - at) }
+        // 同一張有時先給小的、再給大的
+        if (m.file.isEmpty() || m.file != f.file && kotlin.math.abs(m.at - at) <= 1_500 && app.media.file(m.file).length() < f.size) { dao.setFile(m.id, f.file, f.label); drop(m.file) }
+        false
+    }
+
+    private fun sameMedia(a: String, b: String) = Media.kindOf(a).let { it != null && it == Media.kindOf(b) }
+
 
     suspend fun deleteRoom(room: String) = lock.withLock {
-        app.beeper.deletedRoom(room); dao.deleteMessagesOf(room); dao.deleteRoom(room); ReplyHub.forget(room); Avatars.delete(app, room)
+        val files = dao.filesOf(room); app.beeper.deletedRoom(room); dao.deleteMessagesOf(room); dao.deleteRoom(room); ReplyHub.forget(room); Avatars.delete(app, room); files.forEach { drop(it) }
     }
 
     /** 超過保留期限的訊息 */
     suspend fun prune(now: Long = System.currentTimeMillis()): Int = lock.withLock {
         val d = app.settings.current.keepDays; if (d <= 0) return@withLock 0
-        val n = dao.deleteBefore(now - d * 86_400_000L)
-        if (n > 0) dao.rooms().forEach { refreshLast(it.id) }
+        val before = dao.files(); val n = dao.deleteBefore(now - d * 86_400_000L)
+        if (n > 0) { dao.rooms().forEach { refreshLast(it.id) }; dao.files().toSet().let { used -> before.forEach { if (it !in used) app.media.delete(it) } } }
         n
     }
+
+    /** 選了又沒放進聊天室的檔案，順手清掉 */
+    suspend fun sweep() = lock.withLock { app.media.sweep(dao.files().toSet()) }
 
     private suspend fun refreshLast(room: String) {
         val r = dao.room(room) ?: return; val m = dao.recent(room, 1).firstOrNull()
@@ -229,7 +283,8 @@ class Recorder(private val app: KmApp) {
     private fun trace(t: Trace) = _traces.update { (listOf(t) + it).take(60) }
 
     companion object {
-        private val MEDIA = mapOf("[照片]" to "照片", "[貼圖]" to "貼圖", "[影片]" to "影片", "[語音訊息]" to "語音", "[檔案]" to "檔案")
+        /** 使用者自己放進來的照片和檔案 */
+        private const val ATTACHED = "att|"
         /** 這間「聊天室」其實只是貼文互動 */
         fun isActivity(r: ChatRoom): Boolean = Platform.of(r.platform)?.let { r.id == roomId(it, "act:" + NotificationParser.fold(r.name)) } == true
         fun roomId(p: Platform, raw: String) = hash(p.id + "|" + raw)

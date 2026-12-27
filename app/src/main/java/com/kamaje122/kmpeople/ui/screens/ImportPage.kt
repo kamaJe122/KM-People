@@ -64,10 +64,13 @@ fun ImportPage(vm: MainViewModel, back: () -> Unit, open: (String) -> Unit) {
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (val x = state) {
                 ImportState.Idle, is ImportState.Failed -> {
-                    if (x is ImportState.Failed) Text("⚠️ ${x.why}", color = MaterialTheme.colorScheme.error)
+                    if (x is ImportState.Failed) {
+                        Text("⚠️ ${x.why}", color = MaterialTheme.colorScheme.error)
+                        vm.lastShared?.let { u -> KmButton("不是 LINE 記錄，放進某人的聊天室", { vm.receive(listOf(u)); vm.files.value = true }, Modifier.fillMaxWidth(), "📎") }
+                    }
                     Block("在 LINE 裡這樣做") {
                         Text("1️⃣ 打開那個人的聊天室"); Text("2️⃣ 右上角 ☰ → 設定"); Text("3️⃣ 傳送聊天記錄"); Text("4️⃣ 選「KM 人脈」")
-                        Text("一次一個聊天室。只有文字，照片和貼圖只會寫「[照片]」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("一次一個聊天室。這個檔案只有文字，照片會寫「[照片]」，點它可以補上圖。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Block("已經存成檔案了") { KmButton("選檔案", { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), "📂") }
                     Text("LINE 自動備份到 Google 雲端的那一份有加密，只有 LINE 打得開，不能匯入。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,8 +1,10 @@
 package com.kamaje122.kmpeople.notify
 
 import android.app.Notification
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
+import com.kamaje122.kmpeople.core.Media
 import com.kamaje122.kmpeople.data.Platform
 import java.text.Normalizer
 
@@ -44,12 +46,12 @@ object NotificationParser {
         val x = n.extras ?: return Parsed.Skip("通知沒有內容")
 
         val title = x.str(Notification.EXTRA_TITLE)?.let { tidy(platform, it) }
-        val text = x.str(Notification.EXTRA_BIG_TEXT) ?: x.str(Notification.EXTRA_TEXT)
+        val pic = x.picture(); val text = x.str(Notification.EXTRA_BIG_TEXT) ?: x.str(Notification.EXTRA_TEXT) ?: if (pic != null) "［圖片］" else null
         val conversation = x.str(Notification.EXTRA_CONVERSATION_TITLE)?.let { tidy(platform, it) }
         val appTitle = title == null || fold(title) in APP_TITLES
 
         val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
-        if (style != null && style.messages.isNotEmpty()) return styled(platform, n, style, title, postTime)
+        if (style != null && style.messages.isNotEmpty()) return styled(platform, n, style, title, postTime, pic)
 
         if (text == null) return Parsed.Skip("沒有文字內容")
         if (isCall(text)) return Parsed.Skip("通話通知")
@@ -62,15 +64,15 @@ object NotificationParser {
             val name = conversation ?: title!!
             val group = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || (conversation != null && conversation != title)
             val sender = if (group && conversation != null && title != null && title != conversation) title else name
-            return Parsed.Chat(platform, n.shortcutId?.takeIf { it.isNotBlank() } ?: name, name, group, listOf(Parsed.Line(sender, text, at)))
+            return Parsed.Chat(platform, n.shortcutId?.takeIf { it.isNotBlank() } ?: name, name, group, listOf(Parsed.Line(sender, text, at, picture = pic)))
         }
         if (platform.chatOnly) return Parsed.Skip("${platform.label} 的系統通知")
         // 回覆貼文、按讚、提到你：名字可能在標題，也可能在內文開頭
         val who = if (!appTitle) title!! else (ACTOR.find(text) ?: HANDLE.find(text))?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 2 && !NOT_NAME.containsMatchIn(it) } ?: return Parsed.Skip("看不出是誰")
-        return Parsed.Chat(platform, "act:" + fold(who), who, false, listOf(Parsed.Line(who, text, at)), activity = true)
+        return Parsed.Chat(platform, "act:" + fold(who), who, false, listOf(Parsed.Line(who, text, at, picture = pic)), activity = true)
     }
 
-    private fun styled(p: Platform, n: Notification, s: NotificationCompat.MessagingStyle, title: String?, postTime: Long): Parsed {
+    private fun styled(p: Platform, n: Notification, s: NotificationCompat.MessagingStyle, title: String?, postTime: Long, pic: Bitmap?): Parsed {
         val me = s.user
         fun isMe(m: NotificationCompat.MessagingStyle.Message): Boolean {
             val who = m.person ?: return true
@@ -81,8 +83,10 @@ object NotificationParser {
             val body = m.text?.toString()?.trim().orEmpty().ifEmpty { if (m.dataUri != null) "［圖片］" else "" }
             if (body.isEmpty() || isCall(body) || isCode(p, body)) return@mapNotNull null
             val at = if (m.timestamp in 1..postTime + 60_000) m.timestamp else postTime
-            Parsed.Line(m.person?.name?.toString()?.trim().orEmpty(), body, at, isMe(m))
-        }
+            Parsed.Line(m.person?.name?.toString()?.trim().orEmpty(), body, at, isMe(m), m.dataUri, m.dataMimeType)
+        }.toMutableList()
+        // 圖有時放在整則通知上，而不是那一句話上
+        lines.lastOrNull()?.let { if (pic != null && it.uri == null && Media.kindOf(it.text) == "照片") lines[lines.lastIndex] = it.copy(picture = pic) }
         if (lines.isEmpty()) return Parsed.Skip(if (s.messages.any { isCode(p, it.text?.toString().orEmpty()) }) "驗證碼不記錄" else "通話通知")
         val other = s.messages.lastOrNull { !isMe(it) }?.person
         val conv = s.conversationTitle?.toString()?.let { tidy(p, it) }?.takeIf { it.isNotEmpty() }
@@ -98,6 +102,10 @@ object NotificationParser {
     private fun isCode(p: Platform, t: String) = (p == Platform.SMS && CODE.containsMatchIn(t) && t.any(Char::isDigit)) || MASKED.containsMatchIn(t)
     private fun tidy(p: Platform, s: String): String = if (p == Platform.WHATSAPP) s.trim().replace(COUNT_TAIL, "").removePrefix("~").trim() else s.trim()
     private fun isCall(t: String) = t.length <= 16 && CALL.find(t)?.let { it.range.first <= 4 } == true && t.none { it in "，。？！?!" }
+
+    /** 「大圖片」通知裡的那張圖 */
+    @Suppress("DEPRECATION")
+    private fun Bundle.picture(): Bitmap? = runCatching { getParcelable(Notification.EXTRA_PICTURE) as? Bitmap }.getOrNull()
 
     private fun Bundle.str(k: String): String? = getCharSequence(k)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 

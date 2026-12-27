@@ -26,7 +26,8 @@ class ListenerService : NotificationListenerService() {
     override fun onDestroy() { _connected.value = false; super.onDestroy() }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         km.recorder.accept(sbn)
-        // Beeper 自己不一定會說有新訊息，用通知來提醒去看一下；通知內容不讀
+        // Beeper 自己不一定會說有新訊息，用通知來提醒去看一下；它的通知只拿照片
+        if (sbn.packageName == Beeper.PKG) km.beeper.pictures(sbn)
         if (sbn.packageName == Beeper.PKG || Platform.ofPackage(sbn.packageName) != null) km.beeper.poke()
     }
 

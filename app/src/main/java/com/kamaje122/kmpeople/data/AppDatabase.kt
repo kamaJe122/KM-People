@@ -1,11 +1,12 @@
 package com.kamaje122.kmpeople.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Person::class, ChatRoom::class, Message::class], version = 1, exportSchema = true)
+@Database(entities = [Person::class, ChatRoom::class, Message::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(1, 2)])
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): KmDao
 

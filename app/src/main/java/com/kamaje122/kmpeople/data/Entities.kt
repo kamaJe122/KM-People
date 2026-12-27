@@ -1,5 +1,6 @@
 package com.kamaje122.kmpeople.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -86,6 +87,9 @@ data class Message(
     val out: Boolean = false,
     val kind: Int = KIND_CHAT,
     val uniq: String,
+    /** 照片或檔案：存在手機裡的檔名，以及給人看的檔名。空的表示沒有 */
+    @ColumnInfo(defaultValue = "") val file: String = "",
+    @ColumnInfo(defaultValue = "") val fileName: String = "",
 ) {
     companion object {
         const val KIND_CHAT = 0
@@ -97,5 +101,5 @@ data class Message(
 /** 聊天室畫面用：訊息＋它來自哪個平台。 */
 data class MessageRow(
     val id: Long, val roomId: String, val sender: String, val text: String, val at: Long, val out: Boolean, val kind: Int,
-    val platform: String, val isGroup: Boolean,
+    val platform: String, val isGroup: Boolean, val file: String, val fileName: String,
 )

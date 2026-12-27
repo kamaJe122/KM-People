@@ -67,7 +67,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            km.sync.ifDue(); km.recorder.prune(); km.importer.clean()
+            km.sync.ifDue(); km.recorder.prune(); km.recorder.sweep(); km.importer.clean()
             launch { km.cloud.run() }
             val s = km.settings.current
             if (s.autoUpdate && System.currentTimeMillis() - s.lastUpdateCheck > 86_400_000L) {
@@ -112,7 +112,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ── 匯入 LINE ──
     /** 別的 App 分享檔案進來，畫面要跳到匯入頁 */
     val shared = MutableStateFlow(false)
-    fun importFile(uri: android.net.Uri) = io { km.importer.read(uri) }
+    /** 分享進來的是照片或檔案，畫面要跳到「放進誰的聊天室」 */
+    val files = MutableStateFlow(false)
+    fun receive(uris: List<android.net.Uri>) = io { km.media.receive(uris) }
+    var lastShared: android.net.Uri? = null
+    fun importFile(uri: android.net.Uri) { lastShared = uri; io { km.importer.read(uri) } }
     fun importSave(me: String) = io { km.importer.save(me) }
 
     fun syncNow() = io { km.sync.run() }
