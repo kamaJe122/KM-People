@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
 import com.kamaje122.kmpeople.core.Avatars
+import com.kamaje122.kmpeople.core.Importer
 import com.kamaje122.kmpeople.core.PeopleEditor
 import com.kamaje122.kmpeople.core.PeopleSync
 import com.kamaje122.kmpeople.core.Recorder
@@ -24,6 +25,7 @@ class KmApp : Application() {
     val recorder by lazy { Recorder(this) }
     val sync by lazy { PeopleSync(this) }
     val editor by lazy { PeopleEditor(this) }
+    val importer by lazy { Importer(this) }
     val updater by lazy { UpdateManager(this) }
 
     /** 讓啟動畫面的底色跟 App 主題一致，夜間打開不會先閃一片白（Android 12 以上）。 */
@@ -42,7 +44,7 @@ class KmApp : Application() {
 
     /** 清空手機裡的一切；Notion 不受影響。 */
     suspend fun wipe() {
-        sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); ReplyHub.clear()
+        sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); ReplyHub.clear(); importer.wipe()
     }
 }
 

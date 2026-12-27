@@ -131,6 +131,42 @@ class Recorder(private val app: KmApp) {
         dao.upsertRoom(r.copy(lastAt = maxOf(at, r.lastAt), lastText = text, lastOut = true, unread = 0))
     }
 
+    /** @param key 要打開的聊天室（人或聊天室代號） @param same 之前就有的 @param old 超過保留期限、沒有放進來的 */
+    data class Imported(val key: String, val added: Int, val same: Int, val old: Int)
+
+    /**
+     * 把 LINE 匯出檔併進聊天室。通知已經記過的不會重複，同一個檔案匯入兩次也不會。
+     * @param me 我在 LINE 的名字；空字串代表裡面沒有我說的話
+     */
+    suspend fun importLine(chat: LineChat, me: String, now: Long = System.currentTimeMillis()): Imported = lock.withLock {
+        val p = Platform.LINE; val group = (chat.senders - me).size > 1
+        val found = dao.rooms().filter { it.platform == p.id && it.name == chat.name && !isActivity(it) }.let { l -> l.singleOrNull() ?: l.filter { it.isGroup == group }.singleOrNull() }
+        val room = link(found ?: dao.room(roomId(p, chat.name)) ?: ChatRoom(roomId(p, chat.name), p.id, chat.name, group, firstAt = chat.lines.first().minute), dao.people())
+        val from = app.settings.current.keepDays.let { if (it > 0) now - it * 86_400_000L else 0L }
+        val (keep, old) = chat.lines.partition { it.minute >= from }
+
+        // 已經有的訊息用「內容＋是不是我」分組，配到一則就拿掉一則，連說兩次「好」才不會少一則
+        val have = dao.messagesOf(room.id).filter { it.kind == Message.KIND_CHAT }.groupByTo(HashMap()) { it.out to it.text }
+        val media = have.values.flatten().filter { m -> MEDIA.values.any { it in m.text } }.toMutableList()
+        val nth = HashMap<String, Int>(); val inMinute = HashMap<Long, Int>(); val fresh = ArrayList<Message>()
+        for (l in keep) {
+            val out = l.sender == me; val sender = if (out) "" else l.sender
+            val key = "line-file|${room.id}|${l.minute}|$sender|${l.text}"; val n = nth.merge(key, 1, Int::plus)!!; val i = inMinute.merge(l.minute, 1, Int::plus)!!
+            // 檔案只到分鐘，通知是收到的時間，前後可能差一分鐘
+            fun Message.near() = at >= l.minute - 60_000 && at < l.minute + 120_000
+            val same = have[out to l.text]; val hit = same?.filter { it.near() }?.minByOrNull { kotlin.math.abs(it.at - l.minute) }
+            if (hit != null) { same.remove(hit); continue }
+            // 同一張照片，通知寫「傳送了照片」，檔案寫「[照片]」
+            val pic = MEDIA[l.text]?.let { w -> media.firstOrNull { it.out == out && w in it.text && it.near() } }
+            if (pic != null) { media.remove(pic); continue }
+            fresh += Message(roomId = room.id, sender = sender, text = l.text, at = l.minute + minOf(i * 100L, 59_900L), out = out, uniq = hash("$key|$n"))
+        }
+        dao.upsertRoom(room)
+        val added = fresh.chunked(500).sumOf { c -> dao.insertAll(c).count { it > 0 } }
+        dao.upsertRoom(room.copy(firstAt = minOf(room.firstAt, chat.lines.first().minute))); refreshLast(room.id)
+        Imported(room.personId ?: room.id, added, keep.size - added, old.size)
+    }
+
     suspend fun deleteMessage(id: Long, room: String) = lock.withLock { dao.deleteMessage(id); refreshLast(room) }
 
     suspend fun deleteRoom(room: String) = lock.withLock {
@@ -153,6 +189,7 @@ class Recorder(private val app: KmApp) {
     private fun trace(t: Trace) = _traces.update { (listOf(t) + it).take(60) }
 
     companion object {
+        private val MEDIA = mapOf("[照片]" to "照片", "[貼圖]" to "貼圖", "[影片]" to "影片", "[語音訊息]" to "語音", "[檔案]" to "檔案")
         /** 這間「聊天室」其實只是貼文互動 */
         fun isActivity(r: ChatRoom): Boolean = Platform.of(r.platform)?.let { r.id == roomId(it, "act:" + NotificationParser.fold(r.name)) } == true
         fun roomId(p: Platform, raw: String) = hash(p.id + "|" + raw)

@@ -112,7 +112,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
-                "data" -> Data(vm, s); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
+                "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
                 "trace" -> TracePage(vm); else -> About(vm)
             }
         }
@@ -210,7 +210,7 @@ private fun Privacy(vm: MainViewModel, s: AppSettings) {
 }
 
 @Composable
-private fun Data(vm: MainViewModel, s: AppSettings) {
+private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val count by vm.messageCount.collectAsStateWithLifecycle()
     var pick by remember { mutableStateOf(false) }; var wipe by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }; var file by remember { mutableStateOf<android.net.Uri?>(null) }; var busy by remember { mutableStateOf(false) }
@@ -228,6 +228,10 @@ private fun Data(vm: MainViewModel, s: AppSettings) {
     Block("保留") {
         Text("目前有 $count 則訊息")
         ValueRow("對話保留多久", KEEP.name(s.keepDays), "超過的會自動刪掉") { pick = true }
+    }
+    Block("匯入") {
+        Text("把以前的 LINE 對話放進來。", style = MaterialTheme.typography.bodyMedium)
+        KmButton("匯入 LINE 聊天記錄", { vm.km.importer.reset(); go("import") }, Modifier.fillMaxWidth(), "📥")
     }
     Block("備份") {
         Text("對話和「誰是誰」存成一個加密檔。通訊錄不用備份，重新連接 Notion 就有。", style = MaterialTheme.typography.bodyMedium)
@@ -276,8 +280,8 @@ private fun About(vm: MainViewModel) {
         Text("・App 沒打開也會繼續記")
     }
     Block("🚫 做不到（手機系統的限制）") {
-        Text("・安裝之前的對話")
-        Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到）")
+        Text("・安裝之前的對話（LINE 可以自己匯入）")
+        Text("・你在 LINE、IG 裡面自己打的字（從這裡回的才記得到；LINE 可以匯入補上）")
         Text("・關掉提醒的聊天室、正開著的聊天室：App 不會發通知，就記不到")
         Text("・照片、貼圖、語音：只會記下文字，例如「傳送了照片」")
         Text("・對方收回的訊息：已經記下來的會留著")

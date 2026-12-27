@@ -107,7 +107,8 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     var limit by rememberSaveable { mutableIntStateOf(200) }
     var menu by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
-    val all by remember(key, limit) { vm.messages(t, limit) }.collectAsStateWithLifecycle(null)
+    // 資料庫在背景執行緒送資料來，畫面的狀態一律在主執行緒改
+    val all by remember(key, limit) { vm.messages(t, limit) }.collectAsStateWithLifecycle(null, context = Dispatchers.Main.immediate)
     val rows = all?.filter { platform.isEmpty() || it.platform == platform }
 
     LifecycleResumeEffect(key) { vm.km.recorder.watching = key; onPauseOrDispose { if (vm.km.recorder.watching == key) vm.km.recorder.watching = "" } }

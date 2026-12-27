@@ -27,6 +27,8 @@ interface KmDao {
 
     // ── 訊息 ──
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(m: Message): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertAll(m: List<Message>): List<Long>
+    @Query("SELECT * FROM messages WHERE roomId = :room") suspend fun messagesOf(room: String): List<Message>
     @Query("SELECT * FROM messages WHERE roomId = :room ORDER BY at DESC, id DESC LIMIT :n") suspend fun recent(room: String, n: Int): List<Message>
     @Query("SELECT * FROM messages") suspend fun messages(): List<Message>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)

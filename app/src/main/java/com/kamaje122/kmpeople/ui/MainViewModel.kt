@@ -67,7 +67,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            km.sync.ifDue(); km.recorder.prune()
+            km.sync.ifDue(); km.recorder.prune(); km.importer.clean()
             val s = km.settings.current
             if (s.autoUpdate && System.currentTimeMillis() - s.lastUpdateCheck > 86_400_000L) {
                 if (km.updater.check() !is UpdateState.Error) set { it.copy(lastUpdateCheck = System.currentTimeMillis()) } else km.updater.reset()
@@ -107,6 +107,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val sessions = HashMap<String, EditSession>()
     fun edit(id: String, room: String): EditSession = sessions.getOrPut("$id|$room") { EditSession(this, id, room) }
     fun endEdit(s: EditSession) { sessions.values.remove(s) }
+
+    // ── 匯入 LINE ──
+    /** 別的 App 分享檔案進來，畫面要跳到匯入頁 */
+    val shared = MutableStateFlow(false)
+    fun importFile(uri: android.net.Uri) = io { km.importer.read(uri) }
+    fun importSave(me: String) = io { km.importer.save(me) }
 
     fun syncNow() = io { km.sync.run() }
     fun checkUpdate() = io { km.updater.check(); set { it.copy(lastUpdateCheck = System.currentTimeMillis()) } }
