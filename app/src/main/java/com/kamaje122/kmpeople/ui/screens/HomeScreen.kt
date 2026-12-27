@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.R
+import com.kamaje122.kmpeople.core.Cloud
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.Recorder
 import com.kamaje122.kmpeople.core.SyncState
@@ -104,7 +105,7 @@ fun HomeScreen(vm: MainViewModel, go: (String) -> Unit) {
                 )
                 item(0, "聊天", if (unread > 0) (if (unread > 99) "99+" else "$unread") else null, ImageVector.vectorResource(R.drawable.ic_chat))
                 item(1, "通訊錄", null, Icons.Filled.Person)
-                item(2, "設定", if (update is UpdateState.Available) "新" else null, Icons.Filled.Settings)
+                item(2, "設定", if (Cloud.trouble(s)) "!" else if (update is UpdateState.Available) "新" else null, Icons.Filled.Settings)
             }
         },
     ) { pad ->

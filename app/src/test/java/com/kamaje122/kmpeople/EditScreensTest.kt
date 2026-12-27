@@ -108,6 +108,20 @@ class EditScreensTest {
         assertEquals(2, runBlocking { app.db.dao().messages().count { it.roomId == app.db.dao().rooms().single { r -> r.platform == "line" }.id } })
     }
 
+    @Test fun `打開自動備份，匯入的 LINE 檔也自動上傳`() = FakeDrive().use { d ->
+        fun box(t: String) = ui.onNode(hasSetTextAction() and hasText(t)).performScrollTo()
+        fun press() = ui.onNodeWithText("☁️ 登入並開始備份").performScrollTo().performClick()
+        d.plug(app); tap("設定"); tap("資料與備份"); see("自動備份"); tap("Google 雲端"); see("1️⃣ 第一次：先在 Google 設定"); shot("g1-off")
+        see("至少 6 個字"); box("至少 6 個字").performTextInput("secret1"); see("再打一次"); box("再打一次").performTextInput("secret2"); see("兩次不一樣")
+        box("再打一次").performTextReplacement("secret1"); see("☁️ 登入並開始備份"); d.why = com.kamaje122.kmpeople.core.CloudException("Google 還不認得這個 App", login = true)
+        press(); see("⚠️ Google 還不認得這個 App"); shot("g2-why"); assertFalse(app.settings.current.cloud)
+        d.why = null; press(); see("✅ 自動備份中"); wait("第一份備份") { d.live("backup").size == 1 && app.cloud.busy.value.isEmpty() }; see("👤 me@example.com"); shot("g3-on")
+        val f = File(app.cacheDir, "x.txt").apply { writeText("[LINE] 與陳小明的聊天記錄\n\n2025/03/01（六）\n下午03:00\t陳小明\t週末有空嗎") }
+        runBlocking { app.cloud.add(f); app.cloud.run() }; assertEquals(f.readText(), d.live("line").single().bytes.decodeToString())
+        app.settings.update { it.copy(cloudLogin = true, cloudWhy = "Google 要你重新登入") }; see("🔑 重新登入"); shot("g4-stop")
+        tap("🔑 重新登入"); see("☁️ 現在備份"); assertFalse(app.settings.current.cloudLogin)
+    }
+
     @Test fun `從個人資料加 Discord，寫回 Notion 後就變成打開`() {
         tap("通訊錄"); tap("陳小明"); ui.onNodeWithText("陳小明").performClick(); see("聊天平台"); shot("p1-platforms")
         ui.onNode(hasContentDescription("加 DC") and hasClickAction()).performScrollTo().performClick(); see("陳小明 的 Discord"); ui.onNode(hasSetTextAction()).performTextInput("https://discord.com/users/123456789012345678"); shot("p2-discord")

@@ -68,6 +68,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             km.sync.ifDue(); km.recorder.prune(); km.importer.clean()
+            launch { km.cloud.run() }
             val s = km.settings.current
             if (s.autoUpdate && System.currentTimeMillis() - s.lastUpdateCheck > 86_400_000L) {
                 if (km.updater.check() !is UpdateState.Error) set { it.copy(lastUpdateCheck = System.currentTimeMillis()) } else km.updater.reset()

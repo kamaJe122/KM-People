@@ -49,5 +49,8 @@ object SecretBox {
     // ── Notion 金鑰 ──
     private fun prefs(c: Context) = c.getSharedPreferences("km_secret", Context.MODE_PRIVATE)
     fun token(c: Context): String = open(prefs(c).getString("notion", "")!!)
+    /** 自動備份用的密碼：每天要用，所以得存在手機裡 */
+    fun backupPass(c: Context): String = open(prefs(c).getString("backup", "")!!)
+    fun setBackupPass(c: Context, p: String) { prefs(c).edit().putString("backup", seal(p)).commit() }
     fun setToken(c: Context, t: String) { prefs(c).edit().putString("notion", seal(t.trim())).commit() }
 }

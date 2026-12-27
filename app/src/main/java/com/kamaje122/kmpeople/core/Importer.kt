@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.kamaje122.kmpeople.KmApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 
 sealed interface ImportState {
@@ -48,7 +49,10 @@ class Importer(private val app: KmApp) {
         _state.value = ImportState.Saving(s.chat)
         _state.value = try {
             if (me.isNotEmpty()) app.settings.update { it.copy(lineName = me) }
-            ImportState.Done(s.file, s.chat.name, app.recorder.importLine(s.chat, me))
+            val r = app.recorder.importLine(s.chat, me)
+            // 對話已經放好了，存到雲端失敗也不能算匯入失敗
+            if (app.settings.current.cloud) runCatching { app.cloud.add(s.file) }.onSuccess { app.scope.launch { app.cloud.run() } }.onFailure { app.settings.update { it.copy(cloudWhy = "手機空間不夠，這個 LINE 檔沒有存到雲端") } }
+            ImportState.Done(s.file, s.chat.name, r)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { ImportState.Failed("匯入到一半出錯（${e.javaClass.simpleName}）。再匯入一次就好，不會重複") }
     }
 

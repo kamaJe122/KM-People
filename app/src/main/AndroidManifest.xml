@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 網路只連兩個地方：api.notion.com（讀通訊錄）、GitHub（檢查更新） -->
+    <!-- 網路只連：api.notion.com（通訊錄）、GitHub（檢查更新），打開自動備份才會連 googleapis.com -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -70,6 +70,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- 每天自動備份到 Google 雲端 -->
+        <service android:name=".core.CloudJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- 程式內更新：把下載的 APK 交給系統安裝程式 -->
         <provider
