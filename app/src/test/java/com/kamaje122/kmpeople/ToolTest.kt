@@ -31,7 +31,12 @@ import com.kamaje122.kmpeople.ui.screens.countdown
 import com.kamaje122.kmpeople.ui.screens.facets
 import com.kamaje122.kmpeople.ui.screens.matches
 import com.kamaje122.kmpeople.ui.screens.visits
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +136,8 @@ class ToolTest {
     private fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
     @Test fun `生日前一天和續保日，一天只提醒一次，點了到那個人`() {
+        // App 一打開會補今天的提醒，等它跑完，不然會和這裡的假日期混在一起
+        runBlocking { app.scope.coroutineContext.job.children.toList().forEach { withTimeoutOrNull(3_000) { it.join() } } }
         val today = LocalDate.of(2026, 12, 20)
         val ps = listOf(person("甲", birthday = "1990-12-21"), person("乙", birthday = "1990-12-22"), person("丙").with(Field("續保日", "date", "2027-01-15"), Field("別的", "date", "2026-12-21")), person("丁").with(Field("續保日", "date", "2027-03-01")))
         val s = AppSettings(birthdayNotice = true, dueFields = setOf("續保日"), dueDays = 30); assertEquals(listOf("chat/p-甲", "profile/p-丙"), Alerts.due(ps, s, today).map { it.page })
@@ -160,6 +167,16 @@ class ToolTest {
             app.recorder.record(LINE, styled(app, listOf(Triple("同事", "在嗎", now)), shortcut = "a"), now); app.recorder.record(LINE, styled(app, listOf(Triple("護理長", "可以來支援嗎", now)), shortcut = "b"), now)
         }
         assertEquals(listOf("⭐ 護理長"), posted().map(::title)); assertEquals("vip", posted().single().channelId)
+    }
+    @Test fun `兩個提醒同時跑，也只算一次`() = runBlocking {
+        app.scope.coroutineContext.job.children.toList().forEach { withTimeoutOrNull(3_000) { it.join() } }
+        dao.upsertPeople(listOf(person("甲", birthday = "1990-12-21"))); app.settings.update { it.copy(birthdayNotice = true) }
+        assertEquals(1, List(8) { async(Dispatchers.IO) { app.alerts.daily(LocalDate.of(2026, 12, 20)) } }.awaitAll().sum())
+    }
+    @Test fun `接著放的檔案排在後面`() = runBlocking {
+        app.recorder.record(LINE, plain(app, "陳小明", "素材給你", T0), T0); val r = dao.rooms().single().id
+        repeat(5) { n -> app.recorder.attach(r, List(30) { app.media.take("$n".byteInputStream(), "第$n 批.txt")!! }, true) }
+        assertEquals(dao.messages().filter { it.file.isNotEmpty() }.sortedBy { it.id }.map { it.fileName }, dao.messages().filter { it.file.isNotEmpty() }.sortedWith(compareBy({ it.at }, { it.id })).map { it.fileName })
     }
     @Test fun `未接來電寫進聊天室，不會算成同一則`() = runBlocking {
         app.recorder.record(LINE, plain(app, "陳小明", "未接來電", T0), T0); app.recorder.record(LINE, plain(app, "陳小明", "未接來電", T0 + 3_600_000), T0 + 3_600_000)

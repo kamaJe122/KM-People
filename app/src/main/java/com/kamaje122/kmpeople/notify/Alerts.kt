@@ -26,6 +26,8 @@ import com.kamaje122.kmpeople.notion.NotionParser
 import com.kamaje122.kmpeople.ui.MainActivity
 import com.kamaje122.kmpeople.ui.common.When
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -68,13 +70,16 @@ class Alerts(private val app: KmApp) {
         alarm(app, DAILY, at)
     }
 
-    suspend fun daily(today: LocalDate = LocalDate.now()): Int {
+    private val once = Mutex()
+
+    /** 九點的鬧鐘和開機後的補提醒可能同時來，一次只跑一個，不然會重複提醒 */
+    suspend fun daily(today: LocalDate = LocalDate.now()): Int = once.withLock {
         val list = due(app.db.dao().people(), app.settings.current, today); val told = prefs.getStringSet("told", emptySet())!!
-        val fresh = list.filter { it.key !in told }; if (!allowed()) return 0
+        val fresh = list.filter { it.key !in told }; if (!allowed()) return@withLock 0
         fresh.forEach { post(it.key, REMIND, it.title, it.text, it.page) }
         // 只記還會再出現的，不然會越記越多
         prefs.edit().putStringSet("told", list.mapTo(HashSet()) { it.key }).putLong("day", today.toEpochDay()).apply()
-        return fresh.size
+        fresh.size
     }
 
     /** 手機九點時關機的話，開機後補一次 */
