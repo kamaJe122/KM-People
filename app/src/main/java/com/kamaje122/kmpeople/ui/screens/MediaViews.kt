@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
 
 /** 從手機讀一張圖。false 表示打不開。 */
 @Composable
-private fun picture(name: String, px: Int): Pair<android.graphics.Bitmap?, Boolean> {
+internal fun picture(name: String, px: Int): Pair<android.graphics.Bitmap?, Boolean> {
     val m = LocalContext.current.km.media
     val s by produceState(m.cached(name, px) to true, name, px) { if (value.first == null) value = withContext(Dispatchers.IO) { m.picture(name, px) }.let { it to (it != null) } }
     return s

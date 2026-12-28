@@ -1,5 +1,6 @@
 package com.kamaje122.kmpeople.permission
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,9 @@ object AppPermissions {
                         Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(context, ListenerService::class.java).flattenToString(),
                     )
                 } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            item("notify", "通知", "生日前一天、快到期、來電是誰，由 KM 人脈提醒你", context.km.alerts.allowed(),
+                ask = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
+                page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             item("battery", "電池：不受省電限制", "手機省電時，也記得到新訊息", Phone.ignoresBattery(context),
                 page = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             if (context.km.settings.current.beeper && Beeper.installed(context)) {

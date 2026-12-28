@@ -42,7 +42,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.core.Matcher
+import com.kamaje122.kmpeople.core.Courier
 import com.kamaje122.kmpeople.core.Phone
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.kamaje122.kmpeople.core.ReplyHub
 import com.kamaje122.kmpeople.core.SecretBox
 import com.kamaje122.kmpeople.data.ChatRoom
@@ -82,6 +85,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
     val home by vm.home.collectAsStateWithLifecycle()
     val p = home.byId[id]
     if (p == null) { if (home.loaded) LaunchedEffect(Unit) { back() }; return }
+    val call = rememberCaller(); val scope = rememberCoroutineScope(); val seen by remember(id) { vm.days(id) }.collectAsStateWithLifecycle(emptyList()); val cares = remember(p) { p.cares() }
     val t = home.thread(id); val canEdit = LocalKm.current.notionDb.isNotEmpty()
     var showSecret by remember { mutableStateOf(false) }
     val secrets by androidx.compose.runtime.produceState(emptyList<Field>(), p.secrets, showSecret) { value = if (showSecret) withContext(Dispatchers.Default) { NotionParser.fromJson(SecretBox.open(p.secrets)) } else emptyList() }
@@ -92,15 +96,19 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Avatar(p.name, p.id, t?.rooms.orEmpty().map { it.id }, 96.dp, emoji = p.icon)
-                Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                cares.forEach { Text("⛔ $it", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                Text(p.name + home.tail(p), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 val sub = listOf(p.realName.takeIf { it != p.name }.orEmpty(), p.nick, p.job).filter { it.isNotEmpty() }.joinToString("・")
                 if (sub.isNotEmpty()) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 if (p.tagList.isNotEmpty()) Text(p.tagList.joinToString("  ") { "#$it" }, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                home.labels[id]?.let { Text("👪 $it", color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
+                if (seen.isNotEmpty()) { val from = termStart(); Text("這學期聯絡 ${seen.count { it >= from.toString() }} 次・上次 ${day(java.time.LocalDate.parse(seen[0]))}・全部 ${seen.size} 次", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+                if (t != null && t.mark.warn.isNotEmpty()) Text("⚠️ ${t.mark.warn}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 if (p.gone) Text("⚠️ Notion 裡已經沒有這個人，這是最後一次讀到的資料", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
             }
             if (!p.gone && canEdit) KmButton("編輯資料", { go("edit/$id") }, Modifier.fillMaxWidth(), "✏️", Tone.FILLED)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (p.phone.isNotEmpty()) { KmButton("打電話", { Phone.dial(ctx, p.phone) }, icon = "📞") }
+                if (p.phone.isNotEmpty()) { KmButton("打電話", { call(p) }, icon = "📞") }
                 KmButton("聊天室", { go("chat/$id") }, icon = "💬")
                 if (p.address.isNotEmpty()) KmButton("地圖", { Phone.map(ctx, p.address) }, icon = "📍")
             }
@@ -119,7 +127,19 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
                 Line("生日", p.birthday + (When.birthday(p.birthday)?.let { (d, age) -> if (d == 0) "（今天滿 $age 歲！）" else "（$d 天後滿 $age 歲）" } ?: ""))
                 if (listOf(p.phone, p.email, p.address, p.birthday).all { it.isEmpty() }) Text("還沒有填，按上面的「編輯資料」就能填", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (p.address.isNotBlank()) WayBlock(p.address, go)
+            Block("👪 家長") {
+                home.kin[id].orEmpty().forEach { k -> val m = home.byId[k.id]!!
+                    Row(Modifier.fillMaxWidth().clickable { go("chat/${k.id}") }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(m.name, m.id, home.thread(m.id)?.rooms.orEmpty().map { it.id }, 38.dp, emoji = m.icon)
+                        Column(Modifier.weight(1f)) { Text(m.name, fontWeight = FontWeight.Medium); Text(k.role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (t?.mark?.kin.orEmpty().any { it.id == k.id }) KmButton("拿掉", { vm.mark(t!!) { x -> x.copy(kin = x.kin.filter { it.id != k.id }) } }, tone = Tone.OUTLINE)
+                    }
+                }
+                if (home.kin[id].isNullOrEmpty()) Text("加了之後，家長傳訊息時名字旁邊會寫「${p.name}的媽媽」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                KmButton("加家長", { go("kin/$id") }, Modifier.fillMaxWidth(), "➕", Tone.OUTLINE)
+            }
+            if (t != null && t.rooms.isNotEmpty()) KmButton("照片、檔案、連結", { go("files/$id") }, Modifier.fillMaxWidth(), "🗂")
+            if (p.address.isNotBlank()) WayBlock(p.address, go) { x -> val th = home.thread(id)!!; scope.launch(Dispatchers.Main) { if (Courier.send(ctx, th, Courier.room(ctx, th), x)) toast(ctx, "✅ 已傳給 ${p.name}：$x") } }
             ORDER.forEach { g -> groups[g]?.let { fs -> Block(g) { fs.forEach { Line(it.name, it.value) } } } }
             val days = home.people.filter { it.parent == id && !it.gone }
             if (days.isNotEmpty()) Block("🎉 重要節日") { days.sortedBy { it.birthday }.forEach { d -> Line(d.birthday.ifEmpty { "日期未填" }, d.name) } }
@@ -209,25 +229,26 @@ private fun Line(label: String, value: String, sensitive: Boolean = false, onCli
 /** 「這是誰？」：從通訊錄選一個人。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LinkScreen(vm: MainViewModel, roomId: String, go: (String) -> Unit, back: () -> Unit, onDone: (String) -> Unit) {
+fun LinkScreen(vm: MainViewModel, roomId: String, go: (String) -> Unit, back: () -> Unit, /** 連續處理時：第幾個、跳過 */ step: String = "", skip: (() -> Unit)? = null, onDone: (String) -> Unit) {
     val home by vm.home.collectAsStateWithLifecycle()
     val room = home.threads.flatMap { it.rooms }.firstOrNull { it.id == roomId }
     var q by rememberSaveable { mutableStateOf("") }
     val guess: List<Person> = remember(room?.name, home.people) { room?.let { vm.suggestions(it, home.people) }.orEmpty() }
     Scaffold(topBar = {
         TopAppBar(navigationIcon = { BackButton(back) }, title = {
-            Column { Text("這是誰？", fontWeight = FontWeight.Bold); Text("${Platform.of(room?.platform.orEmpty())?.label ?: ""}「${room?.name.orEmpty()}」", style = MaterialTheme.typography.bodySmall) }
-        })
+            Column { Text("這是誰？" + if (step.isEmpty()) "" else "　$step", fontWeight = FontWeight.Bold); Text("${Platform.of(room?.platform.orEmpty())?.label ?: ""}「${room?.name.orEmpty()}」", style = MaterialTheme.typography.bodySmall) }
+        }, actions = { if (skip != null) KmButton("先跳過", skip, tone = Tone.OUTLINE) })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            room?.lastText?.takeIf { step.isNotEmpty() && it.isNotEmpty() }?.let { Text("最近說：$it", Modifier.padding(16.dp, 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             SearchField(q, "找名字、綽號、電話", Modifier.padding(16.dp, 4.dp)) { q = it }
             if (LocalKm.current.notionDb.isNotEmpty()) KmButton("通訊錄沒有他，新增一位", { go("new/$roomId") }, Modifier.fillMaxWidth().padding(16.dp, 4.dp), "➕")
             fun choose(p: Person) { vm.assign(roomId, p.id); onDone(p.id) }
             LazyColumn(Modifier.fillMaxSize()) {
-                if (q.isEmpty() && guess.isNotEmpty()) { item { Heading("可能是") }; items(guess, { "g" + it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false) } }
+                if (q.isEmpty() && guess.isNotEmpty()) { item { Heading("可能是") }; items(guess, { "g" + it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false, home) } }
                 val list = home.contacts.filter { it.matches(q) }
                 item { Heading("通訊錄") }
-                items(list, { it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false) }
+                items(list, { it.id }) { p -> PersonRow(p, home.thread(p.id), { choose(p) }, false, home) }
                 if (list.isEmpty()) item { Empty("🔍", "通訊錄裡沒有", "按上面的「新增一位」，就會寫進 Notion。") }
             }
         }

@@ -242,6 +242,9 @@ object When {
         else -> (if (d.year == today.year) "" else "${d.year} 年 ") + "${d.monthValue} 月 ${d.dayOfMonth} 日（${WEEK[d.dayOfWeek.value - 1]}）"
     }
 
+    /** 等了 3 小時 */
+    fun waited(ms: Long): String { val m = ms / 60_000; return "等了 " + when { m < 1 -> "一下"; m < 60 -> "$m 分鐘"; m < 1440 -> "${m / 60} 小時"; else -> "${m / 1440} 天" } }
+
     fun ago(ms: Long, now: Long = System.currentTimeMillis()): String {
         if (ms <= 0) return "還沒有"
         val m = (now - ms) / 60_000

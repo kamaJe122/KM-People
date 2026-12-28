@@ -75,6 +75,9 @@ class NotionApi(private val token: String, private val base: String) {
     suspend fun update(page: String, props: JSONObject): JSONObject =
         call("PATCH", "$base/v1/pages/$page", JSONObject().put("properties", props), Need.UPDATE, missing = "Notion 找不到這個人，可能剛剛被刪掉了")
 
+    /** 丟進 Notion 的垃圾桶，30 天內可以救回來。 */
+    suspend fun trash(page: String) { call("PATCH", "$base/v1/pages/$page", JSONObject().put("in_trash", true), Need.UPDATE, missing = "Notion 找不到這個人，可能剛剛被刪掉了") }
+
     /** 新增一筆。斷線時不會自己重送，不然可能變成兩個人。 */
     suspend fun create(db: String, props: JSONObject): JSONObject =
         call("POST", "$base/v1/pages", JSONObject().put("parent", JSONObject().put("type", "data_source_id").put("data_source_id", db)).put("properties", props), Need.INSERT, once = true)

@@ -21,5 +21,5 @@ sealed interface Parsed {
         val styled: Boolean = false,
     ) : Parsed
 
-    data class Line(val sender: String, val text: String, val at: Long, val out: Boolean = false, val uri: Uri? = null, val mime: String? = null, val picture: Bitmap? = null)
+    data class Line(val sender: String, val text: String, val at: Long, val out: Boolean = false, val uri: Uri? = null, val mime: String? = null, val picture: Bitmap? = null, /** 未接來電 */ val call: Boolean = false)
 }

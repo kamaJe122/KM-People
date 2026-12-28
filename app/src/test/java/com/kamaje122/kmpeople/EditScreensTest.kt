@@ -152,7 +152,7 @@ class EditScreensTest {
     @Test fun `打開自動備份，匯入的 LINE 檔也自動上傳`() = FakeDrive().use { d ->
         fun box(t: String) = ui.onNode(hasSetTextAction() and hasText(t)).performScrollTo()
         fun press() = ui.onNodeWithText("☁️ 登入並開始備份").performScrollTo().performClick()
-        d.plug(app); tap("設定"); tap("資料與備份"); see("自動備份"); tap("Google 雲端"); see("1️⃣ 第一次：先在 Google 設定"); shot("g1-off")
+        d.plug(app); tap("設定"); go("資料與備份"); see("自動備份"); tap("Google 雲端"); see("1️⃣ 第一次：先在 Google 設定"); shot("g1-off")
         see("至少 6 個字"); box("至少 6 個字").performTextInput("secret1"); see("再打一次"); box("再打一次").performTextInput("secret2"); see("兩次不一樣")
         box("再打一次").performTextReplacement("secret1"); see("☁️ 登入並開始備份"); d.why = com.kamaje122.kmpeople.core.CloudException("Google 還不認得這個 App", login = true)
         press(); see("⚠️ Google 還不認得這個 App"); shot("g2-why"); assertFalse(app.settings.current.cloud)

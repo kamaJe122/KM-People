@@ -18,14 +18,14 @@ import javax.crypto.spec.SecretKeySpec
  */
 object Backup {
     class BadPassword : Exception("密碼不對，或檔案已損壞")
-    data class Content(val rooms: List<ChatRoom>, val messages: List<Message>)
+    data class Content(val rooms: List<ChatRoom>, val messages: List<Message>, /** 分類、註記、常用回覆這些自己加的 */ val own: JSONObject = JSONObject())
 
     private const val FORMAT = "km-people-backup"
     private const val ROUNDS = 150_000
 
-    fun export(rooms: List<ChatRoom>, messages: List<Message>, password: String): String {
+    fun export(rooms: List<ChatRoom>, messages: List<Message>, password: String, own: JSONObject = JSONObject()): String {
         require(password.length >= 6) { "密碼至少要 6 個字" }
-        val body = JSONObject().put("rooms", JSONArray(rooms.map(::json))).put("messages", JSONArray(messages.map(::json)))
+        val body = JSONObject().put("rooms", JSONArray(rooms.map(::json))).put("messages", JSONArray(messages.map(::json))).put("own", own)
         val zip = java.io.ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(body.toString().toByteArray()) } }.toByteArray()
         val salt = random(16); val iv = random(12)
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(password, salt), GCMParameterSpec(128, iv)) }
@@ -47,7 +47,7 @@ object Backup {
         val ids = rooms.mapTo(HashSet()) { it.id }
         return Content(rooms, body.getJSONArray("messages").map {
             Message(0, it.getString("r"), it.optString("s"), it.getString("t"), it.getLong("at"), it.optBoolean("o"), it.optInt("k"), it.getString("u"))
-        }.filter { it.roomId in ids })
+        }.filter { it.roomId in ids }, body.optJSONObject("own") ?: JSONObject())
     }
 
     private fun json(r: ChatRoom) = JSONObject().put("id", r.id).put("p", r.platform).put("n", r.name).put("g", r.isGroup).put("who", r.personId ?: "").put("auto", r.autoLinked)

@@ -43,7 +43,7 @@ class PermissionTest {
 
     @Test fun `缺的都列出來，開啟會到對的地方`() {
         val missing = AppPermissions.missing(app)
-        assertEquals(listOf("listener", "battery", "install"), missing.map { it.key })
+        assertEquals(listOf("listener", "notify", "battery", "install"), missing.map { it.key })
         ui.onNodeWithText("🔐 有 ${missing.size} 個權限要開啟").assertExists()
         missing.filter { it.ask.isEmpty() }.forEach { item ->
             tap(item)

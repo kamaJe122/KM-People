@@ -110,6 +110,8 @@ data class Message(
         const val KIND_CHAT = 0
         /** 回覆貼文、按讚這類不是聊天的互動 */
         const val KIND_ACTIVITY = 1
+        /** 未接來電 */
+        const val KIND_CALL = 2
     }
 }
 

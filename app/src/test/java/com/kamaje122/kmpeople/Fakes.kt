@@ -41,7 +41,8 @@ fun shutdown(vararg scopes: CoroutineScope) {
         check(System.currentTimeMillis() < end) { "背景工作停不下來" }
         shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5)
     }
-    app.db.close()
+    // 取消的查詢可能還在背景開資料庫，這時直接關會互相卡死：先等它開好
+    app.db.openHelper.writableDatabase; app.db.close()
 }
 
 /** 對話格式：(發言者，null 是我自己；內容；時間) */
