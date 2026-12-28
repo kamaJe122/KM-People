@@ -119,7 +119,7 @@ class Cloud(private val app: KmApp) {
         if (messages.isEmpty()) return
         val pass = SecretBox.backupPass(app).ifEmpty { throw CloudException("備份密碼不見了。請關掉自動備份，再重新打開一次", login = false) }
         val day = LocalDate.now().toString(); val id = app.settings.current.cloudId
-        upload(token, dir, "KM人脈備份-$day.kmbak", "application/octet-stream", Backup.export(d.rooms(), messages, pass).toByteArray(), JSONObject().put("km", "backup").put("phone", id).put("day", day))
+        upload(token, dir, "KM人脈備份-$day.kmbak", "application/octet-stream", Backup.export(d.rooms(), messages, pass, app.own()).toByteArray(), JSONObject().put("km", "backup").put("phone", id).put("day", day))
         val days = HashSet<String>()
         list(token, "'$dir' in parents and trashed=false and appProperties has { key='phone' and value='$id' }", "id,appProperties").forEach { f ->
             val p = f.optJSONObject("appProperties"); if (p?.optString("km") != "backup") return@forEach

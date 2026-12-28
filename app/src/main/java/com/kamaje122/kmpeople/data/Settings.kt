@@ -7,6 +7,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 常用回覆。訊息裡有 [keys] 其中一個字（用空格隔開）時，會自己跳出來。 */
+data class Quick(val text: String, val keys: String = "") {
+    val words: List<String> get() = keys.split(' ', '　', '、', ',', '，').filter { it.isNotBlank() }
+}
+
+/** 一種班別和它的睡覺時段（從午夜算起的分鐘）。[to] 比 [from] 早就是跨過午夜。 */
+data class Shift(val name: String, val from: Int, val to: Int) {
+    fun has(minute: Int) = if (from == to) false else if (from < to) minute in from until to else minute >= from || minute < to
+}
+
 data class AppSettings(
     val setupDone: Boolean = false,
     /** 0 跟著手機、1 淺色、2 深色 */
@@ -48,6 +58,22 @@ data class AppSettings(
     // 更新
     val autoUpdate: Boolean = true,
     val lastUpdateCheck: Long = 0,
+    // 聊天的小工具：常用回覆、分類的順序、留下來的搜尋、輸入框上面那一排按鈕、連結要不要讀標題
+    val replies: List<Quick> = REPLIES,
+    val folders: List<String> = emptyList(),
+    val searches: List<String> = emptyList(),
+    val quickRow: Boolean = true,
+    val linkTitles: Boolean = true,
+    /** 通訊錄照哪個欄位分組；空的 = 照姓氏 */
+    val groupBy: String = "",
+    // 提醒：生日前一天、哪些日期欄位、提早幾天、來電是誰
+    val birthdayNotice: Boolean = true,
+    val dueFields: Set<String> = emptySet(),
+    val dueDays: Int = 30,
+    val callNotice: Boolean = true,
+    // 安靜時段：現在是哪一班（空的 = 不安靜）
+    val shift: String = "",
+    val shifts: List<Shift> = SHIFTS,
 ) {
     val locked: Boolean get() = pinHash.isNotEmpty()
 
@@ -59,9 +85,24 @@ data class AppSettings(
         put("keepDays", keepDays); put("lineName", lineName); put("drive", drive)
         put("media", media); put("beeper", beeper); put("cloud", cloud); put("cloudMail", cloudMail); put("cloudDir", cloudDir); put("cloudId", cloudId); put("cloudAt", cloudAt); put("cloudWhy", cloudWhy); put("cloudLogin", cloudLogin)
         put("autoUpdate", autoUpdate); put("lastUpdateCheck", lastUpdateCheck)
+        put("quickRow", quickRow); put("linkTitles", linkTitles); put("groupBy", groupBy)
+        put("birthdayNotice", birthdayNotice); put("dueFields", JSONArray(dueFields.toList())); put("dueDays", dueDays); put("callNotice", callNotice)
+        put("shift", shift); put("shifts", JSONArray(shifts.map { JSONObject().put("n", it.name).put("a", it.from).put("b", it.to) }))
+        own().let { o -> o.keys().forEach { put(it, o.get(it)) } }
     }
 
+    /** 使用者自己打的東西：會跟著備份走 */
+    fun own() = JSONObject().put("replies", JSONArray(replies.map { JSONObject().put("t", it.text).put("k", it.keys) })).put("folders", JSONArray(folders)).put("searches", JSONArray(searches))
+
     companion object {
+        val REPLIES = listOf(Quick("好的，沒問題"), Quick("稍後回覆你"), Quick("今天客滿了", "訂位 有位"), Quick("謝謝你"))
+        val SHIFTS = listOf(Shift("白班", 23 * 60, 7 * 60), Shift("小夜", 2 * 60, 10 * 60), Shift("大夜", 9 * 60, 17 * 60))
+        private fun JSONArray?.strings() = this?.let { a -> (0 until a.length()).map { a.getString(it) } }
+        private fun JSONArray?.objects() = this?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        fun replies(o: JSONObject) = o.optJSONArray("replies").objects()?.map { Quick(it.getString("t"), it.optString("k")) }
+        fun folders(o: JSONObject) = o.optJSONArray("folders").strings()
+        fun searches(o: JSONObject) = o.optJSONArray("searches").strings()
+
         fun fromJson(o: JSONObject): AppSettings {
             val d = AppSettings()
             return AppSettings(
@@ -73,6 +114,9 @@ data class AppSettings(
                 o.optInt("keepDays").coerceAtLeast(0), o.optString("lineName"), o.optBoolean("drive", true),
                 o.optBoolean("media", true), o.optBoolean("beeper"), o.optBoolean("cloud"), o.optString("cloudMail"), o.optString("cloudDir"), o.optString("cloudId"), o.optLong("cloudAt"), o.optString("cloudWhy"), o.optBoolean("cloudLogin"),
                 o.optBoolean("autoUpdate", true), o.optLong("lastUpdateCheck"),
+                replies(o) ?: d.replies, folders(o) ?: d.folders, searches(o) ?: d.searches, o.optBoolean("quickRow", true), o.optBoolean("linkTitles", true), o.optString("groupBy"),
+                o.optBoolean("birthdayNotice", true), o.optJSONArray("dueFields").strings()?.toSet() ?: d.dueFields, o.optInt("dueDays", d.dueDays).coerceIn(1, 365), o.optBoolean("callNotice", true),
+                o.optString("shift"), o.optJSONArray("shifts").objects()?.map { Shift(it.getString("n"), it.getInt("a"), it.getInt("b")) } ?: d.shifts,
             )
         }
     }

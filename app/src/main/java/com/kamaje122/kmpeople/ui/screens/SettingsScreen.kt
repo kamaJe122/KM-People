@@ -76,7 +76,7 @@ private val KEEP = listOf(0 to "永久", 365 to "一年", 180 to "半年", 90 to
 private val LOCKS = listOf(0 to "馬上", 30 to "30 秒後", 120 to "2 分鐘後", 600 to "10 分鐘後")
 private fun <T> List<Pair<T, String>>.name(v: T) = firstOrNull { it.first == v }?.second ?: "$v"
 
-private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "beeper" to "登入聊天帳號", "maps" to "Google 地圖", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查")
+private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "beeper" to "登入聊天帳號", "maps" to "Google 地圖", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查", "replies" to "常用回覆", "remind" to "提醒和安靜時段")
 
 /** 設定總覽：每一格直接看得到目前的狀態。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +97,10 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
                 Entry("📓", "Notion 通訊錄", if (s.notionDb.isEmpty()) "⚠️ 還沒連接" else if (sync is SyncState.Failed) "⚠️ 上次沒讀到" else "${s.notionDbName}・${When.ago(s.lastSync)}") { go("settings/notion") }
                 Entry("🐝", "登入聊天帳號", if (!s.beeper) "看完整對話、隨時傳訊息" else if (bee.why.isNotEmpty()) "⚠️ ${bee.why}" else "已接上 Beeper") { go("settings/beeper") }
                 Entry("🔔", "通知紀錄", if (!access) "⚠️ 還沒打開" else "記錄中・" + Platform.entries.filter { it.id !in s.off }.joinToString("、") { it.label }) { go("settings/notify") }
+            }
+            Block("聊天和提醒") {
+                Entry("⚡", "常用回覆", if (s.replies.isEmpty()) "還沒有" else s.replies.take(3).joinToString("、") { it.text }) { go("settings/replies") }
+                Entry("⏰", "提醒和安靜時段", listOfNotNull("生日".takeIf { s.birthdayNotice }, "到期日".takeIf { s.dueFields.isNotEmpty() }, "來電".takeIf { s.callNotice }, s.shift.ifEmpty { null }?.let { "🌙 $it" }).joinToString("・").ifEmpty { "都沒有打開" }) { go("settings/remind") }
             }
             Block("出門") { Entry("🚗", "Google 地圖", if (maps.isReady) "已設定・${maps.usage}" else "查去找他要多久、沿路有什麼店") { go("settings/maps") } }
             Block("隱私") { Entry("🔐", "隱私與上鎖", if (s.locked) "已上鎖" else "沒有上鎖") { go("settings/privacy") } }
@@ -126,7 +130,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
                 "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
-                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); else -> About(vm)
+                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); "replies" -> RepliesBlocks(vm, s); "remind" -> RemindBlocks(vm, s, go); else -> About(vm)
             }
         }
     }
@@ -217,6 +221,8 @@ private fun Privacy(vm: MainViewModel, s: AppSettings) {
         Text("📱 對話和通訊錄：只在這支手機" + if (s.cloud) "，還有你自己的 Google 雲端（對話加密後才上傳）。" else "，不會上傳。")
         Text("🔑 Notion 金鑰、Google 地圖金鑰、備份密碼、身分證字號、收入：另外加密，只有這支手機解得開。")
         Text("🌐 只會連這幾個地方：Notion（通訊錄）、GitHub（檢查更新）" + if (s.cloud) "、Google（自動備份）。" else "。打開自動備份才會連 Google。")
+        Text("🔗 連結的標題：只讀 YouTube、Google 文件這些大網站，陌生的網址不會自動打開。")
+        SwitchRow("顯示連結的標題", "關掉就只顯示是哪個網站", s.linkTitles) { on -> vm.set { it.copy(linkTitles = on) } }
         Text("🚗 Google 地圖：只有你按下去查車程或沿路的店時才會連，只送出發地和地址，不送名字。位置只在按的當下看一次，不會記下來。")
     }
     if (pin) PinDialog(vm) { pin = false }
@@ -233,7 +239,7 @@ private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
         val pass = pw; pw = ""; if (uri == null) return@rememberLauncherForActivityResult
         busy = true
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { val d = vm.km.db.dao(); val text = Backup.export(d.rooms(), d.messages(), pass); ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } } }
+            val r = withContext(Dispatchers.IO) { runCatching { val d = vm.km.db.dao(); val text = Backup.export(d.rooms(), d.messages(), pass, vm.km.own()); ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } } }
             busy = false; toast(ctx, if (r.isSuccess) "✅ 備份好了" else "備份失敗，請換個位置再試")
         }
     }
@@ -259,7 +265,7 @@ private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
         ValueRow("Google 雲端", if (!s.cloud) "沒有打開" else if (Cloud.trouble(s)) "⚠️ 停住了" else if (s.cloudAt == 0L) "已打開" else When.ago(s.cloudAt), "每天自動存一份到你的雲端硬碟") { go("settings/cloud") }
     }
     Block("自己備份") {
-        Text("對話和「誰是誰」存成一個加密檔。通訊錄不用備份，重新連接 Notion 就有。", style = MaterialTheme.typography.bodyMedium)
+        Text("對話、「誰是誰」、分類和註記存成一個加密檔。通訊錄不用備份，重新連接 Notion 就有。", style = MaterialTheme.typography.bodyMedium)
         KmButton(if (busy) "處理中…" else "備份成檔案", { ask = "export" }, Modifier.fillMaxWidth(), "💾", enabled = !busy && count > 0)
         KmButton("從檔案還原", { open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), "📂", Tone.OUTLINE, !busy)
     }

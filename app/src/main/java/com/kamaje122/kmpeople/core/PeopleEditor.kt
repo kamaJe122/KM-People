@@ -124,6 +124,20 @@ class PeopleEditor(private val app: KmApp) {
         put(now.keys.first(), before, new)
     }
 
+    /** 這兩筆是同一個人時，[drop] 有、[keep] 空著的格子 */
+    private fun blanks(keep: Sheet, drop: Sheet): Values = drop.now.filter { (k, v) -> v.isNotEmpty() && keep.now[k].isNullOrEmpty() && drop.props.any { it.name == k && it.type != "title" } }
+    suspend fun missing(keep: String, drop: String): List<String> = blanks(open(keep), open(drop)).keys.toList()
+
+    /** 重複的兩筆只留 [keep]：空的格子先用另一筆補上，聊天室移過來，再把 [drop] 丟進 Notion 的垃圾桶。 */
+    suspend fun merge(keep: String, drop: String) {
+        val a = open(keep); val b = open(drop); val add = blanks(a, b)
+        if (add.isNotEmpty()) save(keep, a.props, a.now, add)
+        app.sync.api().trash(drop)
+        val dao = app.db.dao(); dao.rooms().filter { it.personId == drop }.forEach { app.recorder.assign(it.id, keep) }
+        dao.person(drop)?.let { dao.upsertPeople(listOf(it.copy(gone = true))) }
+        app.marks.change { m -> val old = m[drop]; val moved = if (old == null) m else m - drop + (keep to (m[keep]?.with(old) ?: old)); moved.mapValues { (_, v) -> if (v.kin.none { it.id == drop }) v else v.copy(kin = v.kin.map { if (it.id == drop) it.copy(id = keep) else it }.distinctBy { it.id }) } }
+    }
+
     private fun body(props: List<Prop>, v: Values) = JSONObject().apply { props.forEach { put(it.name, NotionFields.write(it, v[it.name].orEmpty())) } }
 
     private fun JSONObject.alive(): JSONObject = if (optBoolean("in_trash") || optBoolean("archived")) throw NotionException("這個人在 Notion 已經被刪掉了") else this

@@ -106,7 +106,7 @@ class FakeWorkspace : AutoCloseable {
                 write(p, b.getJSONObject("properties")); pages[p.id] = p; json(p)
             }
             seg[0] == "pages" && seg.size == 2 && method == "GET" -> { need("read"); json(page(seg[1])) }
-            seg[0] == "pages" && seg.size == 2 && method == "PATCH" -> { need("update"); val p = page(seg[1]); write(p, b.getJSONObject("properties")); p.edited++; json(p) }
+            seg[0] == "pages" && seg.size == 2 && method == "PATCH" -> { need("update"); val p = page(seg[1]); if (b.optBoolean("in_trash")) p.trashed = true else write(p, b.getJSONObject("properties")); p.edited++; json(p) }
             seg[0] == "pages" && seg.size == 4 -> {
                 need("read"); val o = page(seg[1]).props.let { ps -> ps.keys().asSequence().map(ps::getJSONObject).firstOrNull { it.getString("id") == seg[3] } } ?: throw Bad(404, "object_not_found", "x"); val t = o.getString("type"); val a = o.getJSONArray(t)
                 list((0 until a.length()).map { JSONObject().put("object", "property_item").put("id", seg[3]).put("type", t).put(t, a.getJSONObject(it)) }, q["start_cursor"].orEmpty(), 100)

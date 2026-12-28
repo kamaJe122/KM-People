@@ -57,11 +57,29 @@ interface KmDao {
             "WHERE m.roomId = :room ORDER BY m.at DESC, m.id DESC LIMIT :n"
     ) fun ofRoom(room: String, n: Int): Flow<List<MessageRow>>
 
-    /** 全部對話裡找一句話 */
+    /** 群組裡只看某一位 */
+    @Query("SELECT m.id, m.roomId, m.sender, m.text, m.at, m.out, m.kind, r.platform, r.isGroup, m.file, m.fileName FROM messages m JOIN rooms r ON r.id = m.roomId " +
+        "WHERE m.roomId = :room AND m.sender = :sender AND m.out = 0 ORDER BY m.at DESC, m.id DESC LIMIT :n") fun ofSender(room: String, sender: String, n: Int): Flow<List<MessageRow>>
+
+    /** 全部對話裡找一句話。每個條件空著就是不限；[who] 是誰說的（發言者、聊天室或通訊錄的名字）。 */
     @Query(
         "SELECT m.id, m.roomId, m.sender, m.text, m.at, m.out, m.kind, r.platform, r.isGroup, m.file, m.fileName FROM messages m JOIN rooms r ON r.id = m.roomId " +
-            "WHERE m.text LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY m.at DESC LIMIT 100"
-    ) suspend fun search(q: String): List<MessageRow>
+            "WHERE (:q = '' OR m.text LIKE '%' || :q || '%' ESCAPE '\\') AND (:platform = '' OR r.platform = :platform) AND m.at >= :from AND m.at < :to " +
+            "AND (:who = '' OR m.out = 0 AND (m.sender LIKE '%' || :who || '%' ESCAPE '\\' OR r.isGroup = 0 AND (r.name LIKE '%' || :who || '%' ESCAPE '\\' OR r.personId IN (SELECT id FROM people WHERE name LIKE '%' || :who || '%' ESCAPE '\\' OR nick LIKE '%' || :who || '%' ESCAPE '\\')))) " +
+            "ORDER BY m.at DESC LIMIT 100"
+    ) suspend fun search(q: String, platform: String = "", who: String = "", from: Long = 0, to: Long = Long.MAX_VALUE): List<MessageRow>
+
+    /** 全部聊天室的檔案，用檔名找 */
+    @Query("SELECT m.id, m.roomId, m.sender, m.text, m.at, m.out, m.kind, r.platform, r.isGroup, m.file, m.fileName FROM messages m JOIN rooms r ON r.id = m.roomId " +
+        "WHERE m.file != '' AND m.fileName LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY m.at DESC LIMIT 50") suspend fun searchFiles(q: String): List<MessageRow>
+
+    // [key] 是人或聊天室的代號
+    @Query("SELECT m.id, m.roomId, m.sender, m.text, m.at, m.out, m.kind, r.platform, r.isGroup, m.file, m.fileName FROM messages m JOIN rooms r ON r.id = m.roomId " +
+        "WHERE (r.personId = :key OR r.id = :key) AND (m.file != '' OR m.text LIKE '%http%') ORDER BY m.at DESC") fun filesAndLinks(key: String): Flow<List<MessageRow>>
+    /** 這一則（含）之後有幾則：要載入多少才看得到它 */
+    @Query("SELECT COUNT(*) FROM messages m JOIN rooms r ON r.id = m.roomId WHERE (r.personId = :key OR r.id = :key) AND m.at >= (SELECT at FROM messages WHERE id = :id)") suspend fun since(key: String, id: Long): Int
+    /** 哪幾天聊過（yyyy-MM-dd），新的在前 */
+    @Query("SELECT DISTINCT date(m.at / 1000, 'unixepoch', 'localtime') AS d FROM messages m JOIN rooms r ON r.id = m.roomId WHERE (r.personId = :key OR r.id = :key) AND m.kind = 0 ORDER BY d DESC") fun days(key: String): Flow<List<String>>
 
     @Transaction
     suspend fun clearAll() { deleteMessages(); deleteRooms(); deletePeople() }

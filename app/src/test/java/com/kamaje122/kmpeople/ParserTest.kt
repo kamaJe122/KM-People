@@ -51,7 +51,6 @@ class ParserTest {
             "com.spotify.music" to plain(app, "歌手", "歌名"),
             LINE to plain(app, "LINE", "LINE 執行中"),
             LINE to plain(app, "陳小明", "LINE通話來電中", category = Notification.CATEGORY_CALL),
-            LINE to plain(app, "陳小明", "未接來電"),
             LINE to plain(app, "陳小明", null),
             LINE to plain(app, "陳小明", "3則新訊息"),
             "com.instagram.android" to plain(app, "Instagram", "看看有什麼新鮮事"),
@@ -65,8 +64,9 @@ class ParserTest {
         listOf("視訊通話改到九點可以嗎？", "剛剛來電的是誰？你認識嗎", "通話中，等我一下。").forEach { assertEquals(it, chat(LINE, plain(app, "陳小明", it)).messages.single().text) }
     }
 
-    @Test fun `真的通話通知還是不記`() {
-        listOf("LINE語音通話來電中…", "您有1通未接來電", "未接來電 (2)", "正在撥打LINE通話", "Missed video call", "Incoming LINE call", "2 missed calls", "通話結束 03:21", "📞 視訊通話").forEach { assertTrue(it, p(LINE, plain(app, "陳小明", it)) is Parsed.Skip) }
+    @Test fun `未接來電記一筆，響鈴和通話中不記`() {
+        listOf("您有1通未接來電", "未接來電 (2)", "未接來電", "Missed video call", "2 missed calls").forEach { val c = chat(LINE, plain(app, "陳小明", it)); assertTrue(it, c.messages.single().call); assertEquals("陳小明", c.name) }
+        listOf("LINE語音通話來電中…", "正在撥打LINE通話", "Incoming LINE call", "通話結束 03:21", "📞 視訊通話").forEach { assertTrue(it, p(LINE, plain(app, "陳小明", it)) is Parsed.Skip) }
     }
 
     @Test fun `貼文互動認得出是誰`() {

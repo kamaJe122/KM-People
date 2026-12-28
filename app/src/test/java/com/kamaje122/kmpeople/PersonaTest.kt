@@ -86,7 +86,7 @@ class PersonaTest {
         chat(IG, "mei.hair", "看到你的作品"); rec.assign(room("mei.hair")!!.id, "p-林小美"); check("IG 併進同一個人", 2, of("林小美").size)
     }
     @Test fun `護理師`() = work("護理師") {
-        check("「視訊通話可以嗎」是聊天，會記下來", 1, chat(LINE, "學姊", "視訊通話可以嗎")); check("「語音通話比較快」會記下來", 1, chat(LINE, "學姊", "語音通話比較快")); check("「未接來電」不記", 0, chat(LINE, "學姊", "未接來電")); check("「LINE通話來電中…」不記", 0, chat(LINE, "學姊", "LINE通話來電中…"))
+        check("「視訊通話可以嗎」是聊天，會記下來", 1, chat(LINE, "學姊", "視訊通話可以嗎")); check("「語音通話比較快」會記下來", 1, chat(LINE, "學姊", "語音通話比較快")); check("「未接來電」記一筆", 1, chat(LINE, "學姊", "未接來電")); check("「LINE通話來電中…」不記", 0, chat(LINE, "學姊", "LINE通話來電中…"))
         chat(LINE, "阿芳", "明天跟你換班", "內科 8 樓"); chat(LINE, "阿芳", "拜託", "內科 8 樓"); check("換班群組照順序記", listOf("明天跟你換班", "拜託"), dao.messagesOf(room("內科 8 樓")!!.id).sortedBy { it.at }.map { it.text })
     }
     @Test fun `診所櫃台`() = work("診所櫃台") {

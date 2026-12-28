@@ -96,7 +96,7 @@ class ScreensTest {
         show("6-profile") { ProfileScreen(vm, id("陳小明"), went::add, {}) }
         ui.onNodeWithText("A100000001").assertDoesNotExist(); ui.onNodeWithText("👁 顯示").performScrollTo(); shot("6b-profile"); ui.onNodeWithText("👁 顯示").performClick(); wait { ui.onAllNodesWithText("A100000001").fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("A100000001").assertExists(); shot("6c-profile")
     }
-    @Test fun link() = show("7-link") { LinkScreen(vm, runBlocking { app.db.dao().rooms().first { it.name == "大華" }.id }, went::add, {}, {}) }
+    @Test fun link() = show("7-link") { LinkScreen(vm, runBlocking { app.db.dao().rooms().first { it.name == "大華" }.id }, went::add, {}) {} }
     @Test fun settings() { vm.tab.value = 2; show("8-settings") { HomeScreen(vm, went::add) } }
     @Test fun notifications() = show("8b-notify") { SettingsPage(vm, "notify", went::add, {}) }
     @Test fun data() = show("8c-data") { SettingsPage(vm, "data", went::add, {}) }

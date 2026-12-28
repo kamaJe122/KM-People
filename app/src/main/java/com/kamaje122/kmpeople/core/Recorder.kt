@@ -86,12 +86,13 @@ class Recorder(private val app: KmApp) {
                 if (hit != null) { if (got != null) { dao.setFile(hit.id, got.file, got.label); recent[recent.indexOf(hit)] = hit.copy(file = got.file) }; continue }
                 if (got == null && same.isNotEmpty()) continue
             }
-            val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}"), file = got?.file.orEmpty(), fileName = got?.label.orEmpty()))
+            val id = dao.insert(Message(roomId = room.id, sender = sender, text = m.text, at = m.at, out = m.out, kind = if (m.call) Message.KIND_CALL else if (r.activity) Message.KIND_ACTIVITY else Message.KIND_CHAT, uniq = hash("${room.id}|${m.at}|$sender|${m.text}"), file = got?.file.orEmpty(), fileName = got?.label.orEmpty()))
             if (id > 0) { added++; if (!m.out) incoming++; if (m.at >= room.lastAt) room = room.copy(lastAt = m.at, lastText = preview(r, sender, m.text), lastOut = m.out) }
         }
         val watching = incoming > 0 && isOpen(room)
         dao.upsertRoom(room.copy(unread = if (watching) 0 else room.unread + incoming))
         ReplyHub.remember(room.id, n, r.activity)
+        if (incoming > 0 && !watching && !r.activity) r.messages.last { !it.out }.let { app.alerts.message(room, it.sender, it.text) }
         if (!r.isGroup || Avatars.load(app, room.id) == null) Avatars.fromNotification(app, room.id, n)
         val who = room.personId?.let { dao.person(it)?.name }
         trace(Trace(postTime, platform, r.name, (if (added > 0) "記下 $added 則" else "之前記過了") + (if (who != null) " → $who" else if (r.isGroup) "（群組）" else " → 還不知道是誰"), true, r.styled))
@@ -294,7 +295,9 @@ class Recorder(private val app: KmApp) {
         }
         val ids = dao.insertAll(fresh); val added = ids.count { it > 0 }; val incoming = fresh.filterIndexed { i, m -> ids[i] > 0 && !m.out }.size
         r = r.copy(firstAt = minOf(r.firstAt, rows.minOf { it.at }), unread = if (isOpen(r) || c.unread == 0) 0 else minOf(c.unread, r.unread + incoming))
-        dao.upsertRoom(r); refreshLast(room); added
+        dao.upsertRoom(r); refreshLast(room)
+        if (incoming > 0 && !isOpen(r)) fresh.last { !it.out }.let { if (it.at > System.currentTimeMillis() - 300_000) app.alerts.message(r, it.sender, it.text) }
+        added
     }
 
     /** 在 Beeper 或別的裝置看過了 */

@@ -44,7 +44,7 @@ private val SHOPS = listOf("餐廳", "咖啡", "伴手禮", "花店", "加油站
 /** 個人資料 → 去找他：現在過去要多久、沿路有什麼店。按下去才連網。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WayBlock(address: String, go: (String) -> Unit) = Block("🚗 去找他") {
+fun WayBlock(address: String, go: (String) -> Unit, /** 把「我大約 25 分鐘到」傳給他 */ tell: ((String) -> Unit)? = null) = Block("🚗 去找他") {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val small = MaterialTheme.typography.bodySmall; val soft = MaterialTheme.colorScheme.onSurfaceVariant; val red = MaterialTheme.colorScheme.error
     val maps = remember { GoogleMaps(ctx) }
@@ -91,6 +91,7 @@ fun WayBlock(address: String, go: (String) -> Unit) = Block("🚗 去找他") {
     KmButton("現在過去要多久", { if (from.trim() == GoogleMaps.HERE && !Here.allowed(ctx)) permission.launch(Here.PERMISSIONS.toTypedArray()) else look() }, Modifier.fillMaxWidth(), "🔍", Tone.FILLED, busy.isEmpty() && from.isNotBlank())
     way?.let { w ->
         Text("${mode.text} ${w.minutes} 分鐘・${"%.1f".format(w.meters / 1000.0)} 公里", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (tell != null) "我大約 ${w.minutes} 分鐘到".let { x -> KmButton("傳給他「$x」", { tell(x) }, Modifier.fillMaxWidth(), "💬") }
         Text("沿路找店" + if (mode == TravelMode.SCOOTER || mode == TravelMode.TRANSIT) "（照開車的路線找）" else "", color = soft)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SHOPS.forEach { x -> FilterChip(x == shop, { shops(x) }, { Text(x) }, enabled = busy.isEmpty()) } }
     }
