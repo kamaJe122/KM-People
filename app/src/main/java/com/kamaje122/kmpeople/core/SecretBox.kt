@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 用手機內建的金鑰庫（Android Keystore）加密：Notion 金鑰、身分證字號、收入。
+ * 用手機內建的金鑰庫（Android Keystore）加密：Notion 金鑰、Google 地圖金鑰、身分證字號、收入。
  * 金鑰本身拿不出這支手機，把檔案複製走也解不開。
  */
 object SecretBox {
@@ -52,5 +52,8 @@ object SecretBox {
     /** 自動備份用的密碼：每天要用，所以得存在手機裡 */
     fun backupPass(c: Context): String = open(prefs(c).getString("backup", "")!!)
     fun setBackupPass(c: Context, p: String) { prefs(c).edit().putString("backup", seal(p)).commit() }
+    /** 使用者自己的 Google 地圖金鑰 */
+    fun mapsKey(c: Context): String = open(prefs(c).getString("maps", "")!!)
+    fun setMapsKey(c: Context, k: String) { prefs(c).edit().putString("maps", seal(k)).commit() }
     fun setToken(c: Context, t: String) { prefs(c).edit().putString("notion", seal(t.trim())).commit() }
 }

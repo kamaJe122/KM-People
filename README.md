@@ -44,6 +44,17 @@ WhatsApp │                 │ 💬 七個平台的對話│
 - 免費版 Beeper 有帳號數量限制；LINE、Discord、簡訊會經過 Beeper 的雲端伺服器。
 - 用的是 Beeper 公開給 Android App 的[介面](https://developers.beeper.com/android/content-providers/)，還在實驗階段，之後可能會變。
 
+## 去找他要多久
+
+```
+👤 個人資料 → 🚗 去找他 → 「現在過去要多久」 ─▶ 開車 23 分鐘・9.8 公里
+                                              └─▶ 沿路找店：餐廳、咖啡、伴手禮、花店…
+```
+
+- Notion 的地址有填才會出現。看的是按下去那時的路況，可以選開車、機車、大眾運輸、走路。
+- 用你自己的免費 Google 地圖金鑰（Maps Demo Key）：在「設定 → Google 地圖」貼上。
+- 沿路找店照開車的路線找（選走路時照走路的）。
+
 ## 照片和檔案
 
 ```
@@ -102,8 +113,9 @@ LINE 聊天室 → ☰ → 設定 → 傳送聊天記錄 → 選「KM 人脈」�
 ## 隱私
 
 - 對話和通訊錄只存在手機裡，不上傳。自己打開自動備份後，才會加密存到你自己的 Google 雲端。
-- Notion 金鑰、備份密碼、身分證字號、收入，另外用手機的金鑰庫（Android Keystore）加密。
+- Notion 金鑰、Google 地圖金鑰、備份密碼、身分證字號、收入，另外用手機的金鑰庫（Android Keystore）加密。
 - 網路只連 `api.notion.com`（通訊錄）和 GitHub（檢查更新）；打開自動備份才會連 Google。
+- 查車程、沿路找店只在你按下去時才連 Google 地圖，只送出發地和地址，不送名字。選「現在位置」時才會問定位權限，位置不會記下來。
 - 這個 repo 沒有任何真實的個人資料；測試裡的人名和電話都是虛構的。
 
 ## 怎麼認出是誰
@@ -133,6 +145,7 @@ LINE 聊天室 → ☰ → 設定 → 傳送聊天記錄 → 選「KM 人脈」�
 | `core/Media.kt` | 聊天室裡的照片和檔案 |
 | `core/Beeper.kt` | 從 Beeper 讀對話、傳訊息 |
 | `core/Cloud.kt`、`core/GoogleKey.kt` | 自動備份：登入 Google、上傳、清掉舊的 |
+| `maps/` | 問 Google 地圖（官方的 Maps MCP）：車程、沿路的店 |
 | `notion/` | 和 Notion 溝通、欄位格式轉換（API 版本 2025-09-03） |
 | `ui/` | 畫面 |
 

@@ -10,6 +10,8 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.kamaje122.kmpeople.core.Beeper
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.km
+import com.kamaje122.kmpeople.maps.GoogleMaps
+import com.kamaje122.kmpeople.maps.Here
 import com.kamaje122.kmpeople.notify.ListenerService
 
 /**
@@ -50,6 +52,8 @@ object AppPermissions {
             if (context.km.settings.current.beeper && Beeper.installed(context)) {
                 item("beeper", "Beeper：讀取和傳送訊息", "看完整對話、直接傳訊息", Beeper.allowed(context), listOf(Beeper.READ, Beeper.SEND))
             }
+            // 有設定 Google 地圖金鑰才會用到
+            if (GoogleMaps(context).isReady) item("location", "位置", "查去找他要多久時，從現在的位置出發", Here.allowed(context), Here.PERMISSIONS)
             item("install", "安裝不明應用程式", "直接在 App 裡更新到新版", context.packageManager.canRequestPackageInstalls(),
                 page = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
         }

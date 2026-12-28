@@ -112,6 +112,7 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
                 Line("生日", p.birthday + (When.birthday(p.birthday)?.let { (d, age) -> if (d == 0) "（今天滿 $age 歲！）" else "（$d 天後滿 $age 歲）" } ?: ""))
                 if (listOf(p.phone, p.email, p.address, p.birthday).all { it.isEmpty() }) Text("還沒有填，按上面的「編輯資料」就能填", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (p.address.isNotBlank()) WayBlock(p.address, go)
             ORDER.forEach { g -> groups[g]?.let { fs -> Block(g) { fs.forEach { Line(it.name, it.value) } } } }
             val days = home.people.filter { it.parent == id && !it.gone }
             if (days.isNotEmpty()) Block("🎉 重要節日") { days.sortedBy { it.birthday }.forEach { d -> Line(d.birthday.ifEmpty { "日期未填" }, d.name) } }
