@@ -139,6 +139,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun receive(uris: List<android.net.Uri>) = io { km.media.receive(uris) }
     var lastShared: android.net.Uri? = null
     fun importFile(uri: android.net.Uri) { lastShared = uri; io { km.importer.read(uri) } }
+    /** 平台的下載檔，畫面要跳到搬照片那一頁 */
+    val packed = MutableStateFlow(false)
+    fun openPacks(uris: List<android.net.Uri>) = io { km.packs.read(uris) }
     fun importSave(me: String) = io { km.importer.save(me) }
 
     fun syncNow() = io { km.sync.run() }

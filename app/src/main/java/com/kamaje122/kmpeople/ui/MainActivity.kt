@@ -34,6 +34,7 @@ import com.kamaje122.kmpeople.ui.screens.ImportPage
 import com.kamaje122.kmpeople.ui.screens.LinkScreen
 import com.kamaje122.kmpeople.ui.screens.MergeScreen
 import com.kamaje122.kmpeople.ui.screens.NewFieldPage
+import com.kamaje122.kmpeople.ui.screens.PackPage
 import com.kamaje122.kmpeople.ui.screens.ProfileScreen
 import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(shared) { if (shared) { vm.shared.value = false; stack = stack.filter { it != "import" } + "import" } }
                     val files by vm.files.collectAsStateWithLifecycle()
                     LaunchedEffect(files) { if (files) { vm.files.value = false; stack = stack.filter { !it.startsWith("attach") && it != "import" } + "attach" } }
+                    val packed by vm.packed.collectAsStateWithLifecycle()
+                    LaunchedEffect(packed) { if (packed) { vm.packed.value = false; stack = stack.filter { it != "import" && it != "pack" } + "pack" } }
                     val holder = rememberSaveableStateHolder()
                     LockGate {
                         val go: (String) -> Unit = { if (stack.last() != it) stack = stack + it }
@@ -96,6 +99,7 @@ class MainActivity : ComponentActivity() {
                                     stack = if (arg.isEmpty()) stack.dropLast(1) + "profile/$person" else stack.filter { !it.startsWith("new") && !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person"
                                 }
                                 "field" -> NewFieldPage(vm, back) { _, name -> toast(this@MainActivity, "Notion 已經多了「$name」這個欄位"); back() }
+                                "pack" -> PackPage(vm, back) { u -> stack = stack.filter { it != "pack" && it != "import" } + "import"; vm.importFile(u) }
                                 "import" -> ImportPage(vm, back) { key -> stack = listOf("home", "chat/$key") }
                                 "attach" -> AttachPage(vm, arg, back) { key -> stack = if (arg.isEmpty()) listOf("home", "chat/$key") else stack.dropLast(1) }
                                 "settings" -> SettingsPage(vm, arg, go, back)
@@ -116,7 +120,10 @@ class MainActivity : ComponentActivity() {
         if (uris.isEmpty()) { toast(this, "只能收照片、檔案或 LINE 的聊天記錄"); return }
         // 純文字和壓縮檔先當成 LINE 聊天記錄；讀了不是，畫面上可以改放進聊天室
         val type = i.type.orEmpty()
-        if (!many && (type == "text/plain" || type == "application/zip" || type == "application/octet-stream" && uris[0].toString().lowercase().let { it.endsWith(".txt") || it.endsWith(".zip") })) { vm.importFile(uris[0]); vm.shared.value = true }
+        if (!many && (type == "text/plain" || type == "application/zip" || type == "application/octet-stream" && uris[0].toString().lowercase().let { it.endsWith(".txt") || it.endsWith(".zip") })) {
+            val zip = type == "application/zip" || uris[0].toString().lowercase().endsWith(".zip")
+            if (zip) { vm.openPacks(uris); vm.packed.value = true } else { vm.importFile(uris[0]); vm.shared.value = true }
+        }
         else { vm.receive(uris); vm.files.value = true }
     }
 }

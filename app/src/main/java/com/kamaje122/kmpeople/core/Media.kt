@@ -45,6 +45,10 @@ class Media(private val app: KmApp) {
 
     fun take(b: Bitmap): Stored? = runCatching { java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray().inputStream().use { put(it, "image/jpeg", "") } }.getOrNull()
 
+    /** 下載檔裡的檔案 */
+    fun take(i: InputStream, label: String): Stored? = put(i, "", label)
+    val free: Long get() = dir.usableSpace
+
     private fun put(i: InputStream, mime: String, label: String): Stored? {
         val tmp = File.createTempFile("incoming", ".tmp", dir)
         try {
@@ -97,7 +101,7 @@ class Media(private val app: KmApp) {
         fun icon(name: String) = when (end(name)) { in PICS -> "🖼"; in FILMS -> "🎬"; in SOUNDS -> "🎤"; "pdf" -> "📕"; else -> "📄" }
         /** 聊天列表和搜尋用的文字 */
         fun text(s: Stored): String = when (end(s.file)) { in PICS -> "[照片]"; in FILMS -> "[影片]"; in SOUNDS -> "[語音訊息]"; else -> "[檔案]" + if (s.label.isEmpty()) "" else " ${s.label}" }
-        fun size(n: Long) = if (n >= 1_048_576) "%.1f MB".format(n / 1_048_576.0) else "${maxOf(1, n / 1024)} KB"
+        fun size(n: Long) = if (n >= 1_073_741_824) "%.1f GB".format(n / 1_073_741_824.0) else if (n >= 1_048_576) "%.1f MB".format(n / 1_048_576.0) else "${maxOf(1, n / 1024)} KB"
 
         val TAGS = mapOf("[照片]" to "照片", "［圖片］" to "照片", "[貼圖]" to "貼圖", "[影片]" to "影片", "[語音訊息]" to "語音", "[檔案]" to "檔案")
         private val WORDS = listOf("照片" to "照片|相片|圖片|photo|picture|image", "貼圖" to "貼圖|sticker", "影片" to "影片|video", "語音" to "語音|voice|audio", "檔案" to "檔案|文件|file|document")
