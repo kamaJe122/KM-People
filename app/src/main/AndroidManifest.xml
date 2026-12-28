@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 網路只連：api.notion.com（通訊錄）、GitHub（檢查更新），打開自動備份才會連 googleapis.com -->
+    <!-- 網路只連：api.notion.com（通訊錄）、GitHub（檢查更新），打開自動備份、或按下去查車程才會連 googleapis.com -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- 只在查去找他要多久、選「現在位置」時才會詢問 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- 使用者在 Beeper 登入帳號後，讀對話、傳訊息；要使用者自己按允許 -->
     <uses-permission android:name="com.beeper.android.permission.READ_PERMISSION" />

@@ -16,6 +16,7 @@ import com.kamaje122.kmpeople.core.ReplyHub
 import com.kamaje122.kmpeople.data.AppDatabase
 import com.kamaje122.kmpeople.data.Backup
 import com.kamaje122.kmpeople.data.SettingsStore
+import com.kamaje122.kmpeople.maps.GoogleMaps
 import com.kamaje122.kmpeople.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ class KmApp : Application() {
 
     /** 清空手機裡的一切；Notion 和雲端上的備份不受影響。 */
     suspend fun wipe() {
-        beeper.wipe(); sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); media.clear(); ReplyHub.clear(); importer.wipe()
+        beeper.wipe(); sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); media.clear(); ReplyHub.clear(); importer.wipe(); GoogleMaps(this).clear()
         // 放最後：可能要等正在上傳的那一份傳完
         cloud.turnOff()
     }
