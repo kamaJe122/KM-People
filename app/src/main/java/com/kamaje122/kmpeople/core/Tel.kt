@@ -12,11 +12,16 @@ object Tel {
         }
     }
 
+    private val EXT = Regex("\\s*(?:分機|轉|ext\\.?|#)\\s*(\\d{1,6})\\s*$", RegexOption.IGNORE_CASE)
+    /** 撥號用：一格好幾支只撥第一支；分機用逗號接在後面，接通後會自動按。 */
+    fun dial(s: String): String = s.split(SPLIT).firstOrNull { p -> p.any(Char::isDigit) }?.trim()?.replace(EXT, ",$1") ?: s
+    private val SPLIT = Regex("[/、,，;；\\n]")
+
     /** 整串就是一支電話才算；有名字、或太短（簡碼、廣告簡訊）就是 null。 */
-    fun only(s: String): String? = if (s.any(Char::isLetter) || s.count { it in '0'..'9' } < 8) null else norm(s)
+    fun only(raw: String): String? = raw.replace(EXT, "").let { s -> if (s.any(Char::isLetter) || s.count { it in '0'..'9' } < 8) null else norm(s) }
 
     /** 一格裡可能填了好幾支 */
-    fun all(s: String): List<String> = s.split('/', '、', ',', '，', ';', '；', '\n').mapNotNull(::only)
+    fun all(s: String): List<String> = s.split(SPLIT).mapNotNull(::only)
 
     /** wa.me 網址要的格式：國碼開頭、只有數字。沒寫國碼就當台灣。 */
     fun world(s: String): String? = all(s).firstOrNull()?.let { if (it.startsWith("+")) it.drop(1) else if (it.startsWith("0")) "886" + it.drop(1) else it }

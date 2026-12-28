@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import com.kamaje122.kmpeople.ui.common.TextAndButtons
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -197,9 +198,10 @@ private fun Notices(vm: MainViewModel, access: Boolean, go: (String) -> Unit) {
 @Composable
 private fun Notice(icon: String, title: String, body: String, action: String, onClick: () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextAndButtons(Modifier.padding(14.dp, 10.dp), {
             Text(icon, style = MaterialTheme.typography.headlineSmall)
             Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Bold); Text(body, style = MaterialTheme.typography.bodySmall) }
+        }) {
             KmButton(action, onClick, tone = Tone.FILLED)
         }
     }

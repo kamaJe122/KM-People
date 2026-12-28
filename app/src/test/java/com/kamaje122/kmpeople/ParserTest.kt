@@ -65,6 +65,10 @@ class ParserTest {
         listOf("視訊通話改到九點可以嗎？", "剛剛來電的是誰？你認識嗎", "通話中，等我一下。").forEach { assertEquals(it, chat(LINE, plain(app, "陳小明", it)).messages.single().text) }
     }
 
+    @Test fun `真的通話通知還是不記`() {
+        listOf("LINE語音通話來電中…", "您有1通未接來電", "未接來電 (2)", "正在撥打LINE通話", "Missed video call", "Incoming LINE call", "2 missed calls", "通話結束 03:21", "📞 視訊通話").forEach { assertTrue(it, p(LINE, plain(app, "陳小明", it)) is Parsed.Skip) }
+    }
+
     @Test fun `貼文互動認得出是誰`() {
         val a = chat("com.instagram.barcelona", plain(app, "Threads", "ming.example 回覆了你：真的假的"))
         assertTrue(a.activity); assertEquals("ming.example", a.name)

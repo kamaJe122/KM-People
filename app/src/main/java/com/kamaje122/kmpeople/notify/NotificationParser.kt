@@ -25,13 +25,18 @@ object NotificationParser {
         "facebook", "messenger", "messenger lite", "instagram", "threads", "discord", "脆",
         "whatsapp", "whatsapp business", "messages", "google messages", "訊息", "簡訊",
     )
-    private val CALL = Regex("(LINE ?通話|語音通話|視訊通話|群組通話|來電|未接來電|撥打中|通話中|incoming (voice|video)? ?call|missed (voice |video )?call|voice call|video call)", RegexOption.IGNORE_CASE)
+    /** 整句就是通話狀態才算；「視訊通話可以嗎」「來電鈴響就下樓」是聊天 */
+    private val CALL = Regex("[^\\p{L}\\p{N}]{0,3}(?:您|你)?(?:有 ?)?(?:\\d+ ?通)?(?:(?:正在(?:撥打)?|LINE ?|群組|語音|視訊|電話|未接)*(?:通話|來電)|撥打中|(?:\\d+ )?(?:incoming |missed |ongoing )?(?:LINE )?(?:group )?(?:voice |video |audio )?call)(?:\\s*(?:中|來電|已?結束|已?取消|未接聽?|無人接聽|無回應|邀請|ing|s|[(（]?\\d+ ?通?[)）]?|[:：]?\\s*\\d{1,2}(?::\\d{2}){1,2}))*[\\s.…]*", RegexOption.IGNORE_CASE)
     /** 驗證碼等於臨時密碼，不要留在聊天紀錄裡。手機系統自己遮起來的也不用記。 */
     private val CODE = Regex("驗證碼|認證碼|確認碼|校驗碼|動態密碼|一次性密碼|簡訊密碼|\\bOTP\\b|(verification|security|confirmation|login|one-time) ?(code|password|passcode)", RegexOption.IGNORE_CASE)
     private val MASKED = Regex("sensitive notification content hidden|(敏感.{0,12}隱藏|隱藏.{0,12}敏感)", RegexOption.IGNORE_CASE)
     /** WhatsApp 會在名字後面加「（3 則訊息）」，每次數字不同 */
-    private val COUNT_TAIL = Regex("\\s*[(（]\\d+\\s*(則|個|條|new|unread|messages?)[^)）]*[)）]\\s*$", RegexOption.IGNORE_CASE)
-    private val COUNT_ONLY = Regex("^\\d+\\s*(則|個|new|unread|條).{0,16}$", RegexOption.IGNORE_CASE)
+    private val COUNT_TAIL = Regex("\\s*[(（]\\d+\\s*(?:則|個|條)?\\s*(?:新|未讀|new|unread)?\\s*(?:訊息|messages?)[)）]\\s*$", RegexOption.IGNORE_CASE)
+    /** 「3 則新訊息」「2 個聊天中的 5 則訊息」。一定要有「訊息、通知」這類字，「3個人要來」是內容 */
+    private val COUNT_ONLY = Regex("\\d+\\+?\\s*(?:則|個|條)?\\s*(?:新的?|未讀的?|new|unread)?\\s*(?:訊息|通知|留言|對話|聊天室?|messages?|notifications?|chats?)(?:\\s*(?:中的|來自|from|，).{0,20})?", RegexOption.IGNORE_CASE)
+    /** 長得像密碼的一串：482913、G-482913、AB12CD、482 913 */
+    private val SECRET = Regex("(?<![A-Za-z0-9])(?=[A-Za-z]*\\d)[A-Za-z0-9]{4,10}(?![A-Za-z0-9])|\\d{2,3}[- ]\\d{2,3}")
+    private val GROUP_WORD = Regex("群|團|組|班|家族|隊|社|會|聚|family|group|team", RegexOption.IGNORE_CASE)
     private val CHAT_CHANNEL = Regex("(message|direct|chat|dm|訊息|聊天)", RegexOption.IGNORE_CASE)
     private val HANDLE = Regex("^@?([A-Za-z0-9._]{2,30})(?=[\\s:：])")
     /** 「陳小明 回應了你的貼文」「陳小明和其他 5 人…」：動詞前面的就是名字 */
@@ -92,16 +97,18 @@ object NotificationParser {
         val conv = s.conversationTitle?.toString()?.let { tidy(p, it) }?.takeIf { it.isNotEmpty() }
         val who = other?.name?.toString()?.let { tidy(p, it) }?.takeIf { it.isNotEmpty() }
         // 有些 App 不標「這是群組」。標題和發言者不一樣就當群組，免得把群組的話算到一個人頭上
-        val group = s.isGroupConversation || n.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || (conv != null && who != null && !fold(conv).contains(fold(who)))
+        val group = s.isGroupConversation || n.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || (conv != null && who != null && (!fold(conv).contains(fold(who)) || groupLike(conv, who)))
         val name = (if (group) conv ?: title else who ?: conv ?: title) ?: return Parsed.Skip("看不出是誰")
         if (fold(name) in APP_TITLES) return Parsed.Skip("看不出是誰")
         val raw = n.shortcutId?.takeIf { it.isNotBlank() } ?: (if (!group) other?.key ?: other?.uri else null)?.takeIf { it.isNotBlank() } ?: name
         return Parsed.Chat(p, raw, name, group, lines, styled = true)
     }
 
-    private fun isCode(p: Platform, t: String) = (p == Platform.SMS && CODE.containsMatchIn(t) && t.any(Char::isDigit)) || MASKED.containsMatchIn(t)
+    private fun isCode(p: Platform, t: String) = (p == Platform.SMS && CODE.containsMatchIn(t) && SECRET.containsMatchIn(fold(t))) || MASKED.containsMatchIn(t)
     private fun tidy(p: Platform, s: String): String = if (p == Platform.WHATSAPP) s.trim().replace(COUNT_TAIL, "").removePrefix("~").trim() else s.trim()
-    private fun isCall(t: String) = t.length <= 16 && CALL.find(t)?.let { it.range.first <= 4 } == true && t.none { it in "，。？！?!" }
+    private fun isCall(t: String) = t.length <= 24 && CALL.matches(t)
+    /** 標題是「王小明家長群」、說話的是「王小明」：名字以外還有「群、團、班」這類字，就是群組。括號裡的不算。 */
+    private fun groupLike(title: String, who: String) = fold(title).replace(Regex("[(（].*?[)）]"), "").let { t -> fold(who) in t && GROUP_WORD.containsMatchIn(t.replaceFirst(fold(who), "")) }
 
     /** 「大圖片」通知裡的那張圖 */
     @Suppress("DEPRECATION")

@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +88,7 @@ import com.kamaje122.kmpeople.ui.common.PickDialog
 import com.kamaje122.kmpeople.ui.common.PlatformTag
 import com.kamaje122.kmpeople.ui.common.Tone
 import com.kamaje122.kmpeople.ui.common.When
+import com.kamaje122.kmpeople.ui.common.TextAndButtons
 import com.kamaje122.kmpeople.ui.common.ink
 import com.kamaje122.kmpeople.ui.common.toast
 import com.kamaje122.kmpeople.ui.theme.LocalChat
@@ -161,7 +163,8 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
         containerColor = LocalChat.current.wall,
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            t.person?.let { ProfileStrip(it) { go("profile/$key") } }
+            // 橫著拿時高度只夠看兩三句，資料改從上面的名字點進去
+            if (LocalConfiguration.current.screenHeightDp >= 480) t.person?.let { ProfileStrip(it) { go("profile/$key") } }
             Banner(vm, t, home, go)
             if (t.platforms.size > 1 || t.chats.size > 1) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(platform.isEmpty(), { platform = "" }, { Text("全部") })
@@ -218,9 +221,10 @@ private fun Banner(vm: MainViewModel, t: ChatThread, home: HomeState, go: (Strin
         }
     } else t.toConfirm.firstOrNull()?.let { r ->
         Surface(color = c.tertiaryContainer, contentColor = c.onTertiaryContainer) {
-            Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextAndButtons(Modifier.padding(16.dp, 8.dp), {
                 Platform.of(r.platform)?.let { PlatformTag(it) }
                 Text("「${r.name}」是同一個人嗎？名字一樣，先放進來了", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            }) {
                 KmButton("不是", { vm.detach(r.id) }, tone = Tone.OUTLINE)
                 KmButton("是", { vm.confirm(r.id) }, tone = Tone.FILLED)
             }

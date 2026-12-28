@@ -45,6 +45,9 @@ object NotionParser {
 
     private val PHONE = Regex("^(備用|公司|工作|私人|個人)?(phone|電話|手機|行動電話|mobile|cell)(號碼|number)?$")
     /** 他自己的電話。緊急聯絡人、家人的電話是別人的，不算。 */
+    private val OTHERS = Regex("緊急|家人|家屬|家長|父|母|爸|媽|配偶|先生|太太|監護|代理人|介紹人|emergency", RegexOption.IGNORE_CASE)
+    /** 這一格是別人的電話 */
+    fun isOthers(name: String) = OTHERS.containsMatchIn(name)
     fun isPhone(name: String, type: String) = type == "phone_number" && PHONE.matches(base(name))
 
     fun isSecret(name: String) = SECRET.containsMatchIn(name)
@@ -89,7 +92,7 @@ object NotionParser {
         val nick = pick("rich_text", "綽號", "暱稱", "nickname")
         // 「WhatsApp」那一格也可能是電話類型，不要當成他的電話
         val byslot = fs.filter { it.value.isNotEmpty() }.sortedBy { slot(it.name) }
-        val phone = byslot.firstOrNull { isPhone(it.name, it.type) } ?: fs.firstOrNull { it.value.isNotEmpty() && it.type == "phone_number" && platformOf(it) == null } ?: pick("rich_text", "手機", "電話", "phone")
+        val phone = byslot.firstOrNull { isPhone(it.name, it.type) } ?: fs.firstOrNull { it.value.isNotEmpty() && it.type == "phone_number" && platformOf(it) == null && !isOthers(it.name) } ?: pick("rich_text", "手機", "電話", "phone")?.takeIf { !isOthers(it.name) }
         val email = pick("email") ?: pick("rich_text", "email", "信箱")
         val line = byslot.firstOrNull { base(it.name) in LINE }
         val ig = byslot.firstOrNull { base(it.name) in IG }

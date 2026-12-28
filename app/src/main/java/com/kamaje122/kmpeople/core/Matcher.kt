@@ -74,8 +74,10 @@ object Matcher {
     /** 去掉表情符號、空白和標點，全形轉半形、大寫轉小寫。 */
     fun clean(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase().filter { it.isLetterOrDigit() }
 
+    /** FB 沒有取名字的帳號：profile.php?id=數字 */
+    private val FB_ID = Regex("profile\\.php\\?(?:.*&)?id=(\\d+)")
     /** 從網址或 @帳號 取出帳號本身。 */
-    fun account(s: String): String = s.trim().substringBefore('?').trimEnd('/').substringAfterLast('/').removePrefix("~").removePrefix("@")
+    fun account(s: String): String = FB_ID.find(s)?.groupValues?.get(1) ?: s.trim().substringBefore('?').trimEnd('/').substringAfterLast('/').removePrefix("~").removePrefix("@")
 
     private fun isHan(c: Char) = Character.UnicodeScript.of(c.code) == Character.UnicodeScript.HAN
 }
