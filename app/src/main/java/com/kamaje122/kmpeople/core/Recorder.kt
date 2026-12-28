@@ -314,7 +314,9 @@ class Recorder(private val app: KmApp) {
 
     /** 使用者自己放進來的。 @return 放了幾個 */
     suspend fun attach(room: String, files: List<Stored>, out: Boolean): Int = lock.withLock {
-        val r = dao.room(room) ?: return@withLock 0; val now = System.currentTimeMillis()
+        val r = dao.room(room) ?: return@withLock 0
+        // 剛放進來的一批，時間會排到幾十毫秒後；接著放的要排在它們後面
+        val now = System.currentTimeMillis().let { if (r.lastAt in it..it + 60_000) r.lastAt + 1 else it }
         val n = files.filterIndexed { i, f -> dao.insert(Message(roomId = room, sender = if (out || r.isGroup) "" else r.name, text = Media.text(f), at = now + i, out = out, uniq = ATTACHED + hash("$room|$now|$i"), file = f.file, fileName = f.label)) > 0 }.size
         refreshLast(room); n
     }
