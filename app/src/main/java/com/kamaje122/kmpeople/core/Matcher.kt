@@ -1,5 +1,6 @@
 package com.kamaje122.kmpeople.core
 
+import com.kamaje122.kmpeople.data.ChatRoom
 import com.kamaje122.kmpeople.data.Person
 import com.kamaje122.kmpeople.data.Platform
 import java.text.Normalizer
@@ -20,13 +21,13 @@ object Matcher {
         // 簡訊和 WhatsApp 沒存過的人，通知上只有電話號碼
         val number = Tel.only(roomName)
         if (number != null && platform in setOf(Platform.SMS, Platform.WHATSAPP)) {
-            val hit = alive.filter { p -> number in Tel.all(p.phone) || number in Tel.all(p.account(platform)) }
+            val hit = alive.filter { p -> (p.accounts(platform) + p.accounts(Platform.SMS)).any { number in Tel.all(it) } }
             return if (hit.size == 1) Result(hit[0].id, sure = true) else Result(null, hit.take(3).map { it.id })
         }
 
         val account = account(handle).lowercase(); val asAccount = account(roomName).lowercase()
         val byAccount = alive.filter { p ->
-            listOf(p.account(platform), if (platform == Platform.THREADS) p.instagram else "").map { account(it).lowercase() }.any { mine -> mine.length >= 3 && (mine == account || mine == asAccount) }
+            (p.accounts(platform) + if (platform == Platform.THREADS) p.accounts(Platform.IG) else emptyList()).map { account(it).lowercase() }.any { mine -> mine.length >= 3 && (mine == account || mine == asAccount) }
         }
         if (byAccount.size == 1) return Result(byAccount[0].id, sure = true)
 
@@ -63,6 +64,12 @@ object Matcher {
     }
 
     private fun parts(s: String): List<String> = s.split(' ', '　', '(', ')', '（', '）', '/', '／', '、', ',', '，', '|', '｜', '-', '_').map(::clean).filter { it.length >= 2 }
+
+    /** 這間聊天室是他的哪一個帳號；看不出來就是 null。 @param alone 他在這個平台只有這一間，帳號也只有一個的話就當成是它 */
+    fun accountOf(p: Person?, r: ChatRoom, alone: Boolean): String? {
+        val x = Platform.of(r.platform) ?: return null; val all = p?.accounts(x).orEmpty(); val number = Tel.only(r.name)
+        return all.firstOrNull { a -> if (number != null) number in Tel.all(a) else account(a).equals(account(r.name), true) } ?: if (alone) all.singleOrNull() else null
+    }
 
     /** 去掉表情符號、空白和標點，全形轉半形、大寫轉小寫。 */
     fun clean(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase().filter { it.isLetterOrDigit() }

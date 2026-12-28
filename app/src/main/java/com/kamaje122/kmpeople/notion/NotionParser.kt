@@ -31,12 +31,21 @@ object NotionParser {
     /** 這一格是哪個平台的帳號；不是帳號就是 null。電話不算，因為電話、WhatsApp、簡訊都會用到。 */
     fun platformOf(name: String, type: String): Platform? {
         if (type !in setOf("url", "rich_text", "phone_number")) return null
-        val k = key(name)
+        val k = base(name)
         return if (k in LINE) Platform.LINE else if (k in IG) Platform.IG else ACCOUNTS[k.replace(TAIL, "")]
     }
     fun platformOf(f: Field) = platformOf(f.name, f.type)
 
     private fun key(name: String) = name.replace(" ", "").lowercase()
+    /** 「Instagram 2」是第二個 IG 帳號：名稱後面的數字拿掉再認 */
+    private val NUMBER = Regex("(?<=[^0-9])([0-9]{1,2})$")
+    private fun base(name: String) = key(name).replace(NUMBER, "")
+    /** 同一個平台的第幾格；沒寫數字的是第 1 格 */
+    fun slot(name: String): Int = NUMBER.find(key(name))?.value?.toInt() ?: 1
+
+    private val PHONE = Regex("^(備用|公司|工作|私人|個人)?(phone|電話|手機|行動電話|mobile|cell)(號碼|number)?$")
+    /** 他自己的電話。緊急聯絡人、家人的電話是別人的，不算。 */
+    fun isPhone(name: String, type: String) = type == "phone_number" && PHONE.matches(base(name))
 
     fun isSecret(name: String) = SECRET.containsMatchIn(name)
     /** 填了這一格的人，會改列在別人底下（例如重要節日），不會單獨出現在通訊錄 */
@@ -48,8 +57,8 @@ object NotionParser {
         p.name in REAL -> 1
         p.type == "rich_text" && Regex("綽號|暱稱|nickname", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 2
         p.type == "phone_number" && platformOf(p.name, p.type) == null -> 3
-        key(p.name) in LINE -> 4
-        key(p.name) in IG -> 5
+        base(p.name) in LINE -> 4
+        base(p.name) in IG -> 5
         platformOf(p.name, p.type) != null -> 6 + platformOf(p.name, p.type)!!.ordinal
         p.type == "email" -> 20
         p.type == "date" && Regex("出生|生日|birthday", RegexOption.IGNORE_CASE).containsMatchIn(p.name) -> 21
@@ -79,10 +88,11 @@ object NotionParser {
         val real = fs.firstOrNull { it.value.isNotEmpty() && it.name in REAL }
         val nick = pick("rich_text", "綽號", "暱稱", "nickname")
         // 「WhatsApp」那一格也可能是電話類型，不要當成他的電話
-        val phone = fs.firstOrNull { it.value.isNotEmpty() && it.type == "phone_number" && platformOf(it) == null } ?: pick("rich_text", "手機", "電話", "phone")
+        val byslot = fs.filter { it.value.isNotEmpty() }.sortedBy { slot(it.name) }
+        val phone = byslot.firstOrNull { isPhone(it.name, it.type) } ?: fs.firstOrNull { it.value.isNotEmpty() && it.type == "phone_number" && platformOf(it) == null } ?: pick("rich_text", "手機", "電話", "phone")
         val email = pick("email") ?: pick("rich_text", "email", "信箱")
-        val line = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in LINE }
-        val ig = fs.firstOrNull { it.value.isNotEmpty() && key(it.name) in IG }
+        val line = byslot.firstOrNull { base(it.name) in LINE }
+        val ig = byslot.firstOrNull { base(it.name) in IG }
         val birth = pick("date", "出生", "生日", "birthday")
         val address = pick(null, "地址", "address")?.takeIf { it.type in setOf("rich_text", "place", "url", "formula") }
         val job = fs.filter { it.value.isNotEmpty() && it.type in setOf("multi_select", "select", "rich_text") && Regex("^(公司|職業|職位|職稱|company|job|title)$", RegexOption.IGNORE_CASE).matches(it.name) }

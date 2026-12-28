@@ -43,16 +43,25 @@ data class Person(
 ) {
     val tagList: List<String> get() = tags.split(SEP).filter { it.isNotEmpty() }
 
-    /** 他在 [p] 的帳號、網址或電話，照 Notion 上填的；沒填就是空字串。脆沒填就用 IG 的，WhatsApp 沒填就用電話。 */
-    fun account(p: Platform): String = when (p) {
-        Platform.LINE -> line; Platform.IG -> instagram; Platform.SMS -> phone
-        Platform.THREADS -> filled(p).ifEmpty { instagram }; Platform.WHATSAPP -> filled(p).ifEmpty { phone }
-        Platform.FB, Platform.DC -> filled(p)
+    /** 他在 [p] 的第一個帳號；沒填就是空字串。 */
+    fun account(p: Platform): String = accounts(p).firstOrNull().orEmpty()
+
+    /** 他在 [p] 的全部帳號、網址或電話，照 Notion 上填的。脆沒填就用 IG 的，WhatsApp 沒填就用電話。 */
+    fun accounts(p: Platform): List<String> = own(p).ifEmpty { when (p) { Platform.THREADS -> own(Platform.IG); Platform.WHATSAPP -> own(Platform.SMS); else -> emptyList() } }
+
+    /** 真的填在 [p] 那幾格的，不含借用別格的 */
+    fun own(p: Platform): List<String> {
+        val first = when (p) { Platform.LINE -> line; Platform.IG -> instagram; Platform.SMS -> phone; else -> "" }
+        val more = if (fields == "[]") emptyList() else NotionParser.fromJson(fields).filter { if (p == Platform.SMS) NotionParser.isPhone(it.name, it.type) else NotionParser.platformOf(it) == p }.sortedBy { NotionParser.slot(it.name) }.map { it.value }
+        return (listOf(first) + more).flatMap(::split).distinct()
     }
 
-    private fun filled(p: Platform): String = if (fields == "[]") "" else NotionParser.fromJson(fields).firstOrNull { it.value.isNotEmpty() && NotionParser.platformOf(it) == p }?.value.orEmpty()
-
-    companion object { const val SEP = "\u001F" }
+    companion object {
+        const val SEP = "\u001F"
+        private val BETWEEN = Regex("[、，；;\\n]|, |\\s+(?=https?://)")
+        /** 一格裡填了好幾個帳號時拆開 */
+        fun split(cell: String): List<String> = cell.split(BETWEEN).map { it.trim() }.filter { it.isNotEmpty() }
+    }
 }
 
 /** 某個平台上的一個聊天室。[personId] 指到通訊錄的人；null 代表還不知道是誰。 */

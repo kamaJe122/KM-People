@@ -32,6 +32,7 @@ import com.kamaje122.kmpeople.ui.screens.EditScreen
 import com.kamaje122.kmpeople.ui.screens.HomeScreen
 import com.kamaje122.kmpeople.ui.screens.ImportPage
 import com.kamaje122.kmpeople.ui.screens.LinkScreen
+import com.kamaje122.kmpeople.ui.screens.MergeScreen
 import com.kamaje122.kmpeople.ui.screens.NewFieldPage
 import com.kamaje122.kmpeople.ui.screens.ProfileScreen
 import com.kamaje122.kmpeople.ui.screens.SettingsPage
@@ -44,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台、new/聊天室、field、import、attach/聊天室、link/聊天室、settings/分類。 */
+/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台/第幾個（new 是再加一個）、merge/人、new/聊天室、field、import、attach/聊天室、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
@@ -88,7 +89,8 @@ class MainActivity : ComponentActivity() {
                                 // 認完人，直接回到那個人的聊天室
                                 "link" -> LinkScreen(vm, arg, go, back) { person -> stack = stack.filter { !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person" }
                                 "edit" -> EditScreen(vm, arg, "", back) { back() }
-                                "account" -> AccountPage(vm, arg.substringBefore('/'), arg.substringAfter('/'), back)
+                                "account" -> arg.split('/').let { a -> AccountPage(vm, a[0], a.getOrElse(1) { "" }, a.getOrElse(2) { "0" }.toIntOrNull() ?: -1, back) }
+                                "merge" -> MergeScreen(vm, arg, go, back)
                                 "new" -> EditScreen(vm, "", arg, back) { person ->
                                     holder.removeState(page)
                                     stack = if (arg.isEmpty()) stack.dropLast(1) + "profile/$person" else stack.filter { !it.startsWith("new") && !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person"
