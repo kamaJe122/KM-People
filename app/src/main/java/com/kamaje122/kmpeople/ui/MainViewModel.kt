@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kamaje122.kmpeople.KmApp
 import com.kamaje122.kmpeople.core.Matcher
+import com.kamaje122.kmpeople.core.Recorder
 import com.kamaje122.kmpeople.data.AppSettings
 import com.kamaje122.kmpeople.data.ChatRoom
 import com.kamaje122.kmpeople.data.MessageRow
@@ -38,9 +39,30 @@ data class ChatThread(val key: String, val person: Person?, val rooms: List<Chat
     val platforms: List<Platform> get() = rooms.sortedByDescending { it.lastAt }.mapNotNull { Platform.of(it.platform) }.distinct()
     val unread: Int get() = rooms.sumOf { it.unread }
     val pinned: Boolean get() = person?.pinned ?: (last?.pinned == true)
+    /** 可以傳訊息的聊天室，一個帳號一間，最近的在前面。那個平台只有貼文互動時才列貼文，排最後。 */
+    val chats: List<ChatRoom> get() = rooms.sortedByDescending { it.lastAt }.let { l -> val (post, chat) = l.partition(Recorder::isActivity); chat + post.filter { p -> chat.none { it.platform == p.platform } } }
+    /** 這個平台有兩個以上的帳號 */
+    fun several(platform: String): Boolean = rooms.count { it.platform == platform && !Recorder.isActivity(it) } > 1
+    /** 「IG」；同平台有好幾個帳號時是「IG・ming.work」，連名字都一樣就加編號 */
+    fun label(r: ChatRoom): String {
+        val x = Platform.of(r.platform)?.label.orEmpty(); if (!several(r.platform) || Recorder.isActivity(r)) return x
+        val twins = rooms.filter { it.platform == r.platform && it.name == r.name && !Recorder.isActivity(it) }.sortedWith(compareBy({ it.firstAt }, { it.id }))
+        return "$x・${r.name}" + if (twins.size > 1) "（${twins.indexOfFirst { it.id == r.id } + 1}）" else ""
+    }
+    /** 每個可以打開的地方：聊天室，加上填了帳號、還沒收過訊息的 */
+    fun doors(p: Platform): List<Door> {
+        val mine = chats.filter { it.platform == p.id }; val all = person?.accounts(p).orEmpty(); val taken = mine.associateWith { Matcher.accountOf(person, it, mine.size == 1) }
+        val rest = all.filter { it !in taken.values }.map { Door(p, null, it) }
+        // 有一間對不到帳號、也剛好剩一個帳號：多半是同一個，合成一行
+        val lost = mine.singleOrNull { taken[it] == null }
+        return if (lost != null && rest.size == 1) mine.map { Door(p, it, taken[it] ?: rest[0].account) } else mine.map { Door(p, it, taken[it].orEmpty()) } + rest
+    }
+    fun label(d: Door): String = if (d.room != null) label(d.room) else d.platform.label + "・" + if (d.platform == Platform.SMS || d.platform == Platform.WHATSAPP) d.account else Matcher.account(d.account)
     /** 自動配對、還沒確認過的 */
     val toConfirm: List<ChatRoom> get() = rooms.filter { it.autoLinked }
 }
+
+data class Door(val platform: Platform, val room: ChatRoom?, val account: String)
 
 data class HomeState(val people: List<Person> = emptyList(), val threads: List<ChatThread> = emptyList(), val loaded: Boolean = false) {
     val byId: Map<String, Person> by lazy { people.associateBy { it.id } }

@@ -1,6 +1,7 @@
 package com.kamaje122.kmpeople.core
 
 import com.kamaje122.kmpeople.KmApp
+import com.kamaje122.kmpeople.data.Person
 import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.notion.NotionApi
 import com.kamaje122.kmpeople.notion.NotionException
@@ -97,15 +98,30 @@ class PeopleEditor(private val app: KmApp) {
 
     /**
      * 填他在某個平台的帳號；通訊錄還沒有這一格的話，先在 Notion 新增欄位。
-     * @param before 畫面上原本看到的內容 @throws ChangedElsewhere Notion 上已經是別的內容
+     * 每個平台可以有好幾個帳號，第二個放在「Instagram 2」這種欄位，一格一個，在 Notion 裡才點得開。
+     * @param before 畫面上原本看到的內容 @param extra 再多加一個，不動原本的 @throws ChangedElsewhere Notion 上已經是別的內容
      */
-    suspend fun saveAccount(id: String, p: Platform, before: String, value: String) {
-        fun List<Prop>.field() = firstOrNull { if (p == Platform.SMS) it.type == "phone_number" && NotionParser.platformOf(it.name, it.type) == null else NotionParser.platformOf(it.name, it.type) == p }
-        var props = app.sync.api().props(db)
-        if (props.field() == null) props = addField(p.field, when (p) { Platform.SMS -> "phone_number"; Platform.WHATSAPP -> "rich_text"; else -> "url" })
-        val f = props.field() ?: throw NotionException("Notion 沒有「${p.field}」這個欄位")
-        save(id, listOf(f), mapOf(f.name to listOf(before)), mapOf(f.name to listOf(value.trim())))
-        app.recorder.rematch()
+    suspend fun saveAccount(id: String, p: Platform, before: String, value: String, extra: Boolean = false) {
+        fun List<Prop>.slots() = (if (p == Platform.SMS) filter { NotionParser.isPhone(it.name, it.type) }.ifEmpty { listOfNotNull(firstOrNull { it.type == "phone_number" && NotionParser.platformOf(it.name, it.type) == null }) } else filter { NotionParser.platformOf(it.name, it.type) == p }).sortedBy { NotionParser.slot(it.name) }
+        val type = when (p) { Platform.SMS -> "phone_number"; Platform.WHATSAPP -> "rich_text"; else -> "url" }
+        val api = app.sync.api(); val new = value.trim(); val old = before.trim(); var props = api.props(db)
+        if (props.slots().isEmpty()) props = addField(p.field, type)
+        val page = api.page(id).alive().optJSONObject("properties")
+        val now = props.slots().associateWith { f -> page?.optJSONObject(f.name)?.let(NotionFields::read)?.firstOrNull().orEmpty() }
+        fun same(a: String, b: String) = if (p == Platform.SMS || p == Platform.WHATSAPP) Tel.only(a)?.let { it == Tel.only(b) } ?: (a == b) else Matcher.account(a).equals(Matcher.account(b), true)
+        if (new.isNotEmpty() && now.values.flatMap(Person::split).any { it != old && same(it, new) && !same(old, new) }) throw NotionException("他已經有「$new」這個帳號了")
+        suspend fun put(f: Prop, was: String, v: String) { save(id, listOf(f), mapOf(f.name to listOf(was)), mapOf(f.name to listOf(v))); app.recorder.rematch() }
+        if (extra) {
+            now.entries.firstOrNull { it.value.isEmpty() }?.let { return put(it.key, "", new) }
+            val name = generateSequence(2) { it + 1 }.map { "${p.field} $it" }.first { n -> props.none { it.name.trim().equals(n, true) } }
+            val f = addField(name, type).firstOrNull { it.name == name } ?: throw NotionException("「$name」欄位沒有新增成功，請再按一次")
+            return put(f, "", new)
+        }
+        // 找到原本那個帳號在哪一格；一格填了好幾個的話，只換掉那一個
+        val hit = now.entries.firstOrNull { old.isNotEmpty() && old in Person.split(it.value) }
+        if (hit != null) { val all = Person.split(hit.value); return put(hit.key, hit.value, if (all.size == 1) new else all.map { if (it == old) new else it }.filter { it.isNotEmpty() }.joinToString("、")) }
+        if (old.isNotEmpty() && now.size > 1) throw NotionException("Notion 上已經沒有「$old」這個帳號了，請回上一頁重看")
+        put(now.keys.first(), before, new)
     }
 
     private fun body(props: List<Prop>, v: Values) = JSONObject().apply { props.forEach { put(it.name, NotionFields.write(it, v[it.name].orEmpty())) } }

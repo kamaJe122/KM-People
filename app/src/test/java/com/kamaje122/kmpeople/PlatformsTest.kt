@@ -107,6 +107,42 @@ class PlatformsTest {
         }
     }
 
+    @Test fun `一個平台好幾個帳號：每一個都認得，都是同一個人`() = runBlocking {
+        listOf("Instagram 2" to Platform.IG, "LINE ID2" to Platform.LINE, "DC 帳號 3" to Platform.DC, "IG帳號2" to Platform.IG).forEach { (n, p) -> assertEquals(n, p, NotionParser.platformOf(n, "url")) }; assertNull(NotionParser.platformOf("網站 2", "url"))
+        val p = person("陳小明", phone = "0912-000-001", ig = "ming.example").copy(fields = NotionParser.toJson(listOf(Field("Instagram 3", "url", "ming.c"), Field("Instagram 2", "url", "https://instagram.com/ming.work"), Field("Phone 2", "phone_number", "0912-000-009"), Field("緊急聯絡人電話", "phone_number", "0912-000-777"), Field("Discord", "url", "甲甲、乙乙"))))
+        assertEquals(listOf("ming.example", "https://instagram.com/ming.work", "ming.c"), p.accounts(Platform.IG)); assertEquals(p.accounts(Platform.IG), p.accounts(Platform.THREADS)); assertEquals(listOf("甲甲", "乙乙"), p.accounts(Platform.DC)); assertEquals(listOf("0912-000-001", "0912-000-009"), p.accounts(Platform.WHATSAPP))
+        dao.upsertPeople(listOf(p, person("Mia"))); var t = T0
+        listOf("ming.example", "ming.work").forEachIndexed { i, n -> t += 9000; rec.record("com.instagram.android", styled(app, listOf(Triple(n, "IG $i", t)), shortcut = "ig$i"), t) }
+        listOf("0912000001", "0912000009").forEachIndexed { i, n -> t += 9000; rec.record(SMS, styled(app, listOf(Triple(n, "簡訊 $i", t)), shortcut = "s$i"), t) }
+        assertEquals(4, dao.rooms().size); assertTrue(dao.rooms().all { it.personId == p.id && !it.autoLinked })
+        rec.record(SMS, styled(app, listOf(Triple("0912000777", "我是他媽媽", t)), shortcut = "sm"), t); assertNull(dao.rooms().single { it.name == "0912000777" }.personId)
+        val th = com.kamaje122.kmpeople.ui.ChatThread(p.id, p, dao.rooms().filter { it.personId != null })
+        assertEquals(setOf("IG・ming.example", "IG・ming.work", "簡訊・0912000001", "簡訊・0912000009"), th.chats.map(th::label).toSet())
+        th.doors(Platform.IG).let { d -> assertEquals(3, d.size); assertEquals("https://instagram.com/ming.work", d.single { it.room?.name == "ming.work" }.account); assertEquals("ming.c", d.single { it.room == null }.account) }
+        // 名字一模一樣的兩個帳號，用編號分；看不出是哪個帳號就不亂開
+        val a = dao.rooms().first { it.name == "ming.work" }.copy(id = "a", name = "小明", firstAt = 1); val b = a.copy(id = "b", firstAt = 2); val two = com.kamaje122.kmpeople.ui.ChatThread(p.id, p, listOf(b, a)); assertEquals(listOf("IG・小明（1）", "IG・小明（2）"), listOf(a, b).map(two::label)); assertNull(Matcher.accountOf(p, a, true))
+        // 只填了一個帳號、卻有兩間：對不上的那間不能冒用
+        val one = person("乙", ig = "ming.work"); val th2 = com.kamaje122.kmpeople.ui.ChatThread(one.id, one, listOf(a, a.copy(id = "c", name = "ming.work")))
+        assertEquals(mapOf("小明" to "", "ming.work" to "ming.work"), th2.doors(Platform.IG).associate { it.room!!.name to it.account })
+    }
+
+    @Test fun `再加一個帳號：開第二欄，不動原本的`() = runBlocking {
+        SecretBox.setToken(app, "ntn_good_token")
+        FakeWorkspace().use { w ->
+            app.sync.base = w.base; app.editor.settle = 1; app.settings.update { it.copy(notionDb = FakeWorkspace.DB) }; app.sync.run(); val e = app.editor
+            val id = NotionParser.id(w.pid(1)); fun me() = runBlocking { dao.person(id)!! }
+            e.saveAccount(id, Platform.IG, "", "ming.example"); val old = me().instagram
+            e.saveAccount(id, Platform.IG, "", "ming.work", extra = true); assertEquals("url", w.schema.getValue("Instagram 2").getString("type")); assertEquals(listOf(old, "ming.work"), me().own(Platform.IG))
+            e.saveAccount(id, Platform.IG, "", "ming.three", extra = true); assertEquals(3, me().own(Platform.IG).size); assertTrue("Instagram 3" in w.schema)
+            try { e.saveAccount(id, Platform.IG, "", "@Ming.Work", extra = true); fail() } catch (x: com.kamaje122.kmpeople.notion.NotionException) { assertTrue(x.message!!.contains("已經有")) }
+            // 只改、只刪那一個；空出來的格子下次再用
+            e.saveAccount(id, Platform.IG, "ming.work", "ming.new"); assertEquals(listOf(old, "ming.new", "ming.three"), me().own(Platform.IG)); e.saveAccount(id, Platform.IG, "ming.new", ""); assertEquals(listOf(old, "ming.three"), me().own(Platform.IG))
+            val n = w.schema.size; e.saveAccount(id, Platform.IG, "", "ming.again", extra = true); assertEquals(n, w.schema.size); assertEquals(listOf(old, "ming.again", "ming.three"), me().own(Platform.IG))
+            try { e.saveAccount(id, Platform.IG, "早就沒了", "x"); fail() } catch (x: com.kamaje122.kmpeople.notion.NotionException) { assertTrue(x.message!!.contains("已經沒有")) }
+            e.saveAccount(id, Platform.SMS, "", "0900-000-888", extra = true); assertEquals(listOf("0900-000-001", "0900-000-888"), me().own(Platform.SMS)); assertEquals("0900-000-001", me().phone)
+        }
+    }
+
     @Test fun `WhatsApp 那一格是電話類型，也不會被當成電話`() {
         val o = row("00000000-0000-0000-0000-000000000001", "甲"); o.getJSONObject("properties").put("WhatsApp", JSONObject().put("id", "w").put("type", "phone_number").put("phone_number", "+852 9123 4567"))
         NotionParser.people(listOf(o)) { it }.single().let { assertEquals("", it.phone); assertEquals("+852 9123 4567", it.account(Platform.WHATSAPP)) }

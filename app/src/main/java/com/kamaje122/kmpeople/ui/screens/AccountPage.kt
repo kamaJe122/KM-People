@@ -31,9 +31,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.core.ChangedElsewhere
+import com.kamaje122.kmpeople.core.Matcher
 import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.notion.NotionException
-import com.kamaje122.kmpeople.notion.NotionParser
 import com.kamaje122.kmpeople.ui.MainViewModel
 import com.kamaje122.kmpeople.ui.common.BackButton
 import com.kamaje122.kmpeople.ui.common.Clip
@@ -55,24 +55,24 @@ private fun hint(p: Platform): Pair<String, String> = when (p) {
     Platform.SMS -> "0912-345-678" to "就是通訊錄裡的「電話」那一格。"
 }
 
-/** 填一個人在一個平台的帳號，存回 Notion。 */
+/** 填一個人在一個平台的第 [index] 個帳號，存回 Notion。-1 是再多加一個。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountPage(vm: MainViewModel, id: String, platform: String, back: () -> Unit) {
+fun AccountPage(vm: MainViewModel, id: String, platform: String, index: Int, back: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val home by vm.home.collectAsStateWithLifecycle()
     val p = home.byId[id]; val x = Platform.of(platform)
     if (p == null || x == null) { if (home.loaded) LaunchedEffect(Unit) { back() }; return }
     // 脆借用 IG、WhatsApp 借用電話時，這一格其實是空的
-    val own = remember { if (x == Platform.LINE || x == Platform.IG || x == Platform.SMS) p.account(x) else NotionParser.fromJson(p.fields).firstOrNull { NotionParser.platformOf(it) == x }?.value.orEmpty() }
+    val own = remember { p.own(x).getOrElse(index) { "" } }
     var before by rememberSaveable { mutableStateOf(own) }; var text by rememberSaveable { mutableStateOf(own) }
     var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf("") }
-    val (example, how) = hint(x); val same = text.trim() == before.trim()
+    val (example, how) = hint(x); val same = text.trim() == before.trim(); val have = remember { p.own(x) }; val extra = index < 0 && have.isNotEmpty()
 
     fun save() {
         busy = true; error = ""; val old = before; val new = text
         // 用整個 App 的工作去做：中途離開畫面也會做完
-        val job = vm.km.scope.async { runCatching { vm.km.editor.saveAccount(id, x, old, new) } }
+        val job = vm.km.scope.async { runCatching { vm.km.editor.saveAccount(id, x, old, new, extra) } }
         scope.launch(Dispatchers.Main) {
             val r = job.await()
             busy = false
@@ -85,8 +85,9 @@ fun AccountPage(vm: MainViewModel, id: String, platform: String, back: () -> Uni
             }
         }
     }
-    Scaffold(topBar = { TopAppBar(title = { Text("${p.name} 的 ${x.fullName}") }, navigationIcon = { BackButton(back) }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("${p.name} 的 ${x.fullName}" + if (extra) "（第 ${have.size + 1} 個）" else "") }, navigationIcon = { BackButton(back) }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (extra) Text("已經有：" + have.joinToString("、") { if (x == Platform.SMS || x == Platform.WHATSAPP) it else Matcher.account(it) })
             OutlinedTextField(text, { text = it; error = "" }, Modifier.fillMaxWidth(), label = { Text(x.field) }, placeholder = { Text(example) }, singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = if (x == Platform.SMS || x == Platform.WHATSAPP) KeyboardType.Phone else KeyboardType.Uri))
             KmButton("貼上", { Clip.paste(ctx).let { if (it.isNotEmpty()) { text = it; error = "" } } }, Modifier.fillMaxWidth(), "📋", enabled = !busy)
             Text(how, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -94,7 +95,7 @@ fun AccountPage(vm: MainViewModel, id: String, platform: String, back: () -> Uni
             if (error.isNotEmpty()) Text("⚠️ $error", color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             KmButton(if (busy) "存檔中…" else "存到 Notion", ::save, Modifier.fillMaxWidth(), "📓", Tone.FILLED, enabled = !busy && !same)
-            Text("Notion 通訊錄還沒有「${x.field}」這一欄的話，會自動新增，每個人都會多這一格。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (extra) "會放在 Notion 的「${x.field} 2」這種欄位；還沒有的話自動新增，每個人都會多這一格。" else "Notion 通訊錄還沒有「${x.field}」這一欄的話，會自動新增，每個人都會多這一格。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

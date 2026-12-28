@@ -45,6 +45,7 @@ import com.kamaje122.kmpeople.core.Matcher
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.SyncState
 import com.kamaje122.kmpeople.data.Person
+import com.kamaje122.kmpeople.data.Platform
 import com.kamaje122.kmpeople.ui.ChatThread
 import com.kamaje122.kmpeople.ui.HomeState
 import com.kamaje122.kmpeople.ui.MainViewModel
@@ -60,7 +61,8 @@ fun Person.matches(q: String): Boolean {
     val k = q.trim().lowercase(); if (k.isEmpty()) return true
     val digits = k.filter(Char::isDigit)
     return listOf(name, realName, nick, job, tags, email).any { it.lowercase().contains(k) } ||
-        (Matcher.clean(k).isNotEmpty() && Matcher.clean(name).contains(Matcher.clean(k))) || (digits.length >= 3 && phone.filter(Char::isDigit).contains(digits))
+        (Matcher.clean(k).isNotEmpty() && Matcher.clean(name).contains(Matcher.clean(k))) || (digits.length >= 3 && accounts(Platform.SMS).any { it.filter(Char::isDigit).contains(digits) }) ||
+        (k.length >= 3 && k.all { it.code < 128 } && Platform.entries.any { x -> own(x).any { Matcher.account(it).lowercase().contains(k) } })
 }
 
 /** 通訊錄名稱的第一個字當分區標題；英文不分大小寫。 */

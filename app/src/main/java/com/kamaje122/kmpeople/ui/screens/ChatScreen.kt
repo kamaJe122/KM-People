@@ -116,7 +116,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> if (l.isNotEmpty()) { vm.receive(l); go("attach/$key") } }
     // 資料庫在背景執行緒送資料來，畫面的狀態一律在主執行緒改
     val all by remember(key, limit) { vm.messages(t, limit) }.collectAsStateWithLifecycle(null, context = Dispatchers.Main.immediate)
-    val rows = all?.filter { platform.isEmpty() || it.platform == platform }
+    val rows = all?.filter { platform.isEmpty() || it.platform == platform || it.roomId == platform }
 
     LifecycleResumeEffect(key) { vm.km.recorder.watching = key; onPauseOrDispose { if (vm.km.recorder.watching == key) vm.km.recorder.watching = "" } }
     LaunchedEffect(t.unread) { vm.read(t) }
@@ -143,7 +143,11 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
                             @Composable fun entry(text: String, f: () -> Unit) = DropdownMenuItem({ Text(text) }, { menu = false; f() })
                             if (t.person != null) entry("👤 個人資料") { go("profile/$key") }
                             if (t.unknown) entry("❓ 這是誰？") { go("link/$key") }
-                            (t.platforms + Platform.entries.filter { ReplyHub.webLink(it, t.person) != null }).distinct().forEach { p -> entry("↗️ 打開 ${p.label}") { ReplyHub.open(ctx, p, t.roomOf(p)?.id, t.person)?.let { toast(ctx, it) } } }
+                            if (t.person != null) entry("🔗 加入他的另一個帳號") { go("merge/$key") }
+                            Platform.entries.sortedBy { x -> t.platforms.indexOf(x).let { if (it < 0) 99 else it } }.forEach { p ->
+                                val l = t.doors(p).filter { it.room != null || ReplyHub.webLink(p, it.account) != null }
+                                l.forEach { d -> entry("↗️ 打開 " + if (l.size == 1) p.label else t.label(d)) { ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null })?.let { toast(ctx, it) } } }
+                            }
                             entry(if (t.pinned) "📌 取消置頂" else "📌 置頂") { vm.pin(t) }
                             if (t.rooms.isNotEmpty()) entry("📎 放進照片或檔案") { pickFiles.launch(arrayOf("*/*")) }
                             if (t.rooms.isNotEmpty()) entry("📤 匯出這段對話") { scope.launch { share(ctx, t, withContext(Dispatchers.IO) { vm.transcript(t) }) } }
@@ -159,9 +163,9 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             t.person?.let { ProfileStrip(it) { go("profile/$key") } }
             Banner(vm, t, home, go)
-            if (t.platforms.size > 1) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (t.platforms.size > 1 || t.chats.size > 1) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(platform.isEmpty(), { platform = "" }, { Text("全部") })
-                t.platforms.forEach { p -> FilterChip(platform == p.id, { platform = if (platform == p.id) "" else p.id }, { Text(p.label) }) }
+                t.platforms.forEach { p -> FilterChip(platform == p.id, { platform = if (platform == p.id) "" else p.id }, { Text(p.label) }); if (t.several(p.id)) t.chats.filter { it.platform == p.id }.reversed().forEach { r -> FilterChip(platform == r.id, { platform = if (platform == r.id) "" else r.id }, { Text(t.label(r)) }) } }
             }
             Box(Modifier.weight(1f)) {
                 when {
@@ -174,8 +178,6 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     }
     if (delete) ConfirmDialog("刪除「${t.name}」的對話？", "只刪這支手機裡的紀錄，原本 App 裡的訊息和 Notion 都不受影響。刪掉後救不回來。", "刪除", { delete = false }) { delete = false; vm.deleteChat(t); if (t.person == null) back() }
 }
-
-private fun ChatThread.roomOf(p: Platform): ChatRoom? = rooms.filter { it.platform == p.id }.maxWithOrNull(compareBy({ !Recorder.isActivity(it) }, { it.lastAt }))
 
 /** 進聊天室馬上看得到的資料：電話、生日、地址。點了看全部。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -253,7 +255,7 @@ private fun Messages(vm: MainViewModel, t: ChatThread, rows: List<MessageRow>, m
         itemsIndexed(rows, { _, m -> m.id }) { i, m ->
             val older = rows.getOrNull(i + 1)
             val newDay = older == null || When.date(older.at) != When.date(m.at)
-            val first = newDay || older!!.out != m.out || older.sender != m.sender || older.platform != m.platform || m.at - older.at > 600_000
+            val first = newDay || older!!.out != m.out || older.sender != m.sender || older.roomId != m.roomId || m.at - older.at > 600_000
             Column {
                 if (newDay) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(12.dp), color = c.onWall.copy(alpha = .16f)) { Text(When.day(When.date(m.at)), Modifier.padding(12.dp, 3.dp), color = c.onWall, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium) }
@@ -283,6 +285,7 @@ private fun Bubble(vm: MainViewModel, t: ChatThread, m: MessageRow, first: Boole
         }
         Column(Modifier.weight(1f, false), horizontalAlignment = if (m.out) Alignment.End else Alignment.Start) {
             if (first && t.isGroup && !m.out) Text(m.sender, color = c.onWall, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 2.dp))
+            if (first && t.several(m.platform)) t.rooms.firstOrNull { it.id == m.roomId }?.let { Text(t.label(it), color = c.onWall, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (m.out) Stamp(m, p, first)
                 Box(Modifier.weight(1f, false)) {
@@ -302,7 +305,7 @@ private fun Bubble(vm: MainViewModel, t: ChatThread, m: MessageRow, first: Boole
                     DropdownMenu(menu, { menu = false }) {
                         if (missing) {
                             if (inBeeper) DropdownMenuItem({ Text("🐝 到 Beeper 看") }, { menu = false; ctx.packageManager.getLaunchIntentForPackage(Beeper.PKG)?.let { ReplyHub.start(ctx, it) } })
-                            if (p != null) DropdownMenuItem({ Text("↗️ 到 ${p.label} 看") }, { menu = false; ReplyHub.open(ctx, p, m.roomId, t.person)?.let { toast(ctx, it) } })
+                            if (p != null) DropdownMenuItem({ Text("↗️ 到 ${p.label} 看") }, { menu = false; t.rooms.firstOrNull { it.id == m.roomId }?.let { ReplyHub.open(ctx, it, t.person, !t.several(m.platform)) }?.let { toast(ctx, it) } })
                             DropdownMenuItem({ Text("📎 從手機選檔案補上") }, { menu = false; fill() })
                         }
                         if (has) DropdownMenuItem({ Text("📤 分享") }, { menu = false; vm.km.media.share(ctx, m.file, m.fileName) })
@@ -330,11 +333,11 @@ private fun Composer(vm: MainViewModel, t: ChatThread) {
     val scope = rememberCoroutineScope(); val reply by ReplyHub.live.collectAsStateWithLifecycle(); val bee by vm.km.beeper.links.collectAsStateWithLifecycle()
     val live = reply + bee; var sending by remember { mutableStateOf(false) }
     // 私訊排前面，貼文互動排後面
-    val rooms = t.platforms.mapNotNull { t.roomOf(it) }.sortedBy(Recorder::isActivity)
+    val rooms = t.chats
     // 沒有特別選的話，跟著最後一則訊息的平台，並以能直接回覆的優先；一開始打字就固定，中途有別的平台傳來也不會換地方
     var chosen by rememberSaveable(t.key) { mutableStateOf("") }
     val room = rooms.firstOrNull { it.id == chosen } ?: rooms.firstOrNull { it.id in live } ?: rooms.first()
-    val p = Platform.of(room.platform)!!; val ready = room.id in live; val post = Recorder.isActivity(room)
+    val p = Platform.of(room.platform)!!; val ready = room.id in live; val name = t.label(room); val post = Recorder.isActivity(room)
     var text by rememberSaveable(t.key) { mutableStateOf("") }
     var pick by remember { mutableStateOf(false) }
 
@@ -354,15 +357,15 @@ private fun Composer(vm: MainViewModel, t: ChatThread) {
             if (err == null) { text = ""; vm.io { vm.km.recorder.sent(room.id, body) } } else toast(ctx, err)
         } else {
             Clip.copy(ctx, body, "已複製，到 ${p.label} 貼上就好")
-            ReplyHub.open(ctx, p, room.id, t.person)?.let { toast(ctx, "文字已複製。$it") }
+            ReplyHub.open(ctx, room, t.person, !t.several(room.platform))?.let { toast(ctx, "文字已複製。$it") }
         }
     }
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(10.dp, 8.dp)) {
             Row(Modifier.fillMaxWidth().clickable(enabled = rooms.size > 1) { pick = true }.padding(4.dp, 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PlatformTag(p)
-                Text(if (ready) "直接回到 ${p.label}" else if (post) "貼文互動不能直接回：會複製文字並打開 ${p.label}" else "沒有回覆入口：會複製文字並打開 ${p.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (rooms.size > 1) Text("換平台 ⌄", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(if (ready) "直接回到 $name" else if (post) "貼文互動不能直接回：會複製文字並打開 $name" else "沒有回覆入口：會複製文字並打開 $name", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (rooms.size > 1) Text("換帳號 ⌄", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(text, { if (text.isEmpty()) chosen = room.id; text = it }, Modifier.weight(1f), placeholder = { Text("輸入訊息") }, maxLines = 5, shape = RoundedCornerShape(24.dp))
@@ -370,7 +373,7 @@ private fun Composer(vm: MainViewModel, t: ChatThread) {
             }
         }
     }
-    if (pick) PickDialog("用哪個平台回？", rooms.map { r -> r.id to (Platform.of(r.platform)!!.fullName + if (r.id in live) "　⚡可直接回" else if (Recorder.isActivity(r)) "　🔔貼文" else "") }, room.id, { pick = false }) { chosen = it; pick = false }
+    if (pick) PickDialog("用哪個帳號回？", rooms.map { r -> r.id to ((if (t.several(r.platform)) t.label(r) else Platform.of(r.platform)!!.fullName) + if (r.id in live) "　⚡可直接回" else if (Recorder.isActivity(r)) "　🔔貼文" else "") }, room.id, { pick = false }) { chosen = it; pick = false }
 }
 
 private fun share(c: android.content.Context, t: ChatThread, body: String) {

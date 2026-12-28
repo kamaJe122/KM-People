@@ -117,6 +117,18 @@ class EditScreensTest {
         assertEquals("!1" to "六點見", b.sent.single())
     }
 
+    @Test fun `同一個人兩個 IG：併進同一間，選哪個帳號回`() {
+        val t = System.currentTimeMillis(); fun ig(who: String, text: String, at: Long) = runBlocking { app.recorder.record("com.instagram.android", styled(app, listOf(Triple(who, text, at)), shortcut = who, reply = true), at) }
+        runBlocking { app.editor.saveAccount(people("陳小明").single().id, com.kamaje122.kmpeople.data.Platform.IG, "", "ming.example") }
+        ig("ming.example", "這是我的主帳號", t - 90_000); ig("小明工作室", "這是工作帳號", t - 60_000)
+        tap("陳小明"); see("這是我的主帳號"); ui.onNodeWithContentDescription("更多").performClick(); tap("加入他的另一個帳號"); see("小明工作室"); shot("n1-merge")
+        ui.onNode(hasContentDescription("小明工作室 是他")).performClick(); wait("併好") { runBlocking { dao.rooms().count { it.platform == "ig" && it.personId != null } } == 2 }; see("IG・小明工作室")
+        ui.onNodeWithContentDescription("返回").performClick(); see("這是工作帳號"); see("這是我的主帳號"); see("直接回到 IG・小明工作室"); shot("n2-chat")
+        tap("換帳號"); see("用哪個帳號回？"); shot("n3-pick"); ui.onAllNodesWithText("IG・ming.example", substring = true).onLast().performClick(); see("直接回到 IG・ming.example")
+        ui.onNodeWithText("陳小明").performClick(); see("聊天平台"); ui.onNode(hasContentDescription("再加一個 IG")).performScrollTo(); shot("n4-profile"); ui.onNode(hasContentDescription("再加一個 IG")).performClick(); see("（第 2 個）"); shot("n5-add")
+        ui.onNode(hasSetTextAction()).performTextInput("ming.studio"); ui.onNodeWithText("📓 存到 Notion").performClick(); wait("存好") { people("陳小明").single().own(com.kamaje122.kmpeople.data.Platform.IG).size == 2 }
+    }
+
     @Test fun `照片和檔案分享進來，選人，聊天室裡看得到`() {
         fun art(): ByteArray { val b = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF7EC8E3.toInt()); val p = android.graphics.Paint(1); p.color = 0xFFFFD54F.toInt(); drawCircle(680f, 170f, 80f, p); p.color = 0xFF3E8E5A.toInt(); drawRect(0f, 420f, 900f, 600f, p) }; return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray() }
         val pic = give("p", art()); val doc = give("d", ByteArray(230_000) { 1 })
