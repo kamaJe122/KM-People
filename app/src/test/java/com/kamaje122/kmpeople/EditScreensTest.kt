@@ -129,6 +129,14 @@ class EditScreensTest {
         ui.onNode(hasSetTextAction()).performTextInput("ming.studio"); ui.onNodeWithText("📓 存到 Notion").performClick(); wait("存好") { people("陳小明").single().own(com.kamaje122.kmpeople.data.Platform.IG).size == 2 }
     }
 
+    @Test fun `搬下載檔：勾好認得的人，搬完看得到數量`() {
+        val d = "your_instagram_activity/messages/inbox"; val t = System.currentTimeMillis() - 90_000
+        val u = give("ig.zip", zip("$d/a_1/message_1.json" to dyi("陳小明", said("陳小明", t, "\"photos\":[{\"uri\":\"$d/a_1/photos/1.jpg\"}]"), said("阿哲", t + 9_000, "\"content\":\"${odd("好漂亮")}\"")), "$d/a_1/photos/1.jpg" to png(0xFFCC8844.toInt(), 600, 400), "$d/b_2/message_1.json" to dyi("路人甲", said("路人甲", t, "\"content\":\"hi\""))))
+        act.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, u)) }
+        see("你是「阿哲」"); see("搬 1 個人"); shot("p1-choose"); tap("搬 1 個人"); see("搬好了"); see("放進 1 個照片和檔案"); shot("p2-done")
+        tap("再搬一個檔案"); see("選下載的壓縮檔"); shot("p3-how"); ui.onNodeWithContentDescription("返回").performClick(); tap("陳小明"); see("好漂亮"); shot("p4-chat")
+    }
+
     @Test fun `照片和檔案分享進來，選人，聊天室裡看得到`() {
         fun art(): ByteArray { val b = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF7EC8E3.toInt()); val p = android.graphics.Paint(1); p.color = 0xFFFFD54F.toInt(); drawCircle(680f, 170f, 80f, p); p.color = 0xFF3E8E5A.toInt(); drawRect(0f, 420f, 900f, 600f, p) }; return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray() }
         val pic = give("p", art()); val doc = give("d", ByteArray(230_000) { 1 })

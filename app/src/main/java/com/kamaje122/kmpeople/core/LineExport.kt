@@ -90,10 +90,11 @@ object LineExport {
         return runCatching { LocalDate.of(v[0].toInt(), v[1].toInt(), v[2].toInt()) }.getOrNull()
     }
 
+    fun hour(h: Int, tag: String) = when (tag) { "下午", "晚上", "PM", "中午" -> if (h < 12 && !(tag == "中午" && h == 11)) h + 12 else h; "上午", "凌晨", "早上", "AM" -> if (h == 12) 0 else h; else -> h }
+
     private fun time(m: MatchResult): LocalTime? {
         val h = m.groupValues[2].toInt(); val tag = m.groupValues[1].ifEmpty { m.groupValues[4] }.uppercase()
-        val hour = when (tag) { "下午", "晚上", "PM", "中午" -> if (h < 12 && !(tag == "中午" && h == 11)) h + 12 else h; "上午", "凌晨", "早上", "AM" -> if (h == 12) 0 else h; else -> h }
-        return runCatching { LocalTime.of(hour, m.groupValues[3].toInt()) }.getOrNull()
+        return runCatching { LocalTime.of(hour(h, tag), m.groupValues[3].toInt()) }.getOrNull()
     }
 
     /** 電腦版用空白隔開，名字裡也可能有空白：同一個開頭幾乎每次都接同一個字，就當成名字的一部分。 */

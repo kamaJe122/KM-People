@@ -8,6 +8,7 @@ import com.kamaje122.kmpeople.core.Avatars
 import com.kamaje122.kmpeople.core.Beeper
 import com.kamaje122.kmpeople.core.Cloud
 import com.kamaje122.kmpeople.core.Importer
+import com.kamaje122.kmpeople.core.Packs
 import com.kamaje122.kmpeople.core.Media
 import com.kamaje122.kmpeople.core.PeopleEditor
 import com.kamaje122.kmpeople.core.PeopleSync
@@ -31,6 +32,7 @@ class KmApp : Application() {
     val editor by lazy { PeopleEditor(this) }
     val media by lazy { Media(this) }
     val importer by lazy { Importer(this) }
+    val packs by lazy { Packs(this) }
     val beeper by lazy { Beeper(this) }
     val cloud by lazy { Cloud(this) }
     val updater by lazy { UpdateManager(this) }
@@ -54,7 +56,7 @@ class KmApp : Application() {
 
     /** 清空手機裡的一切；Notion 和雲端上的備份不受影響。 */
     suspend fun wipe() {
-        beeper.wipe(); sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); media.clear(); ReplyHub.clear(); importer.wipe(); GoogleMaps(this).clear()
+        beeper.wipe(); sync.disconnect(); db.dao().clearAll(); Avatars.clear(this); media.clear(); ReplyHub.clear(); importer.wipe(); packs.wipe(); GoogleMaps(this).clear()
         // 放最後：可能要等正在上傳的那一份傳完
         cloud.turnOff()
     }

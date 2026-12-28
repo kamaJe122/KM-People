@@ -180,6 +180,85 @@ class Recorder(private val app: KmApp) {
         Imported(room.personId ?: room.id, added, keep.size - added, old.size)
     }
 
+    // ── 平台的下載檔 ──
+
+    /** 哪幾個名字認得：已經有那間聊天室，或通訊錄剛好對到一個人 */
+    suspend fun known(l: List<Pair<Platform, String>>): Set<Pair<Platform, String>> {
+        val rooms = dao.rooms().filter { !it.isGroup }.mapTo(HashSet()) { it.platform to it.name }; val people = dao.people()
+        return l.filterTo(HashSet()) { (p, n) -> (p.id to n) in rooms || Matcher.match(p, n, n, people).auto != null }
+    }
+
+    /**
+     * 把下載檔的一段對話併進聊天室。已經有的不重複；原本只寫「[照片]」的，把圖補上。
+     * @param unique 下載檔裡沒有第二個同名的 @param tell 搬到哪了
+     */
+    suspend fun importPack(t: PackThread, name: String, me: String, unique: Boolean, stop: () -> Boolean, now: Long = System.currentTimeMillis(), tell: (Packed) -> Unit = {}): Packed {
+        val p = t.platform!!; val from = app.settings.current.keepDays.let { if (it > 0) now - it * 86_400_000L else 0L }
+        val (keep, old) = t.read().partition { it.at >= from }; if (keep.isEmpty()) return Packed(old = old.size)
+        val room = lock.withLock {
+            val rooms = dao.rooms(); val same = rooms.filter { it.platform == p.id && it.isGroup == t.group && it.name == name && !isActivity(it) }
+            val own = roomId(p, "pack:${t.key}"); val plain = roomId(p, name)
+            val r = rooms.firstOrNull { it.id == own } ?: (if (unique) same.singleOrNull() else null)
+                ?: link(ChatRoom(if (unique && same.isEmpty() && rooms.none { it.id == plain }) plain else own, p.id, name, t.group, firstAt = keep.first().at, lastAt = keep.last().at), if (unique) dao.people() else emptyList())
+            dao.upsertRoom(r.copy(firstAt = minOf(r.firstAt, keep.first().at))); r.id
+        }
+        val left = dao.messagesOf(room).filter { it.kind == Message.KIND_CHAT && !it.uniq.startsWith(ATTACHED) }.sortedBy { it.at }.toMutableList()
+        val hits = pair(keep, me, t.coarse, left)
+        var sum = Packed(chats = 1, old = old.size); val nth = HashMap<String, Int>(); val inMinute = HashMap<Long, Int>(); val batch = ArrayList<Message>()
+        suspend fun flush() { if (batch.isNotEmpty()) { val n = lock.withLock { dao.insertAll(batch).count { it > 0 } }; sum = sum.copy(added = sum.added + n); batch.clear() }; tell(sum) }
+        try {
+            for ((i, l) in keep.withIndex()) {
+                if (stop()) break
+                val out = l.sender == me; val sender = if (out) "" else l.sender.ifEmpty { if (t.group) "" else name }
+                val k = "pack|$room|${l.at}|$sender|${l.kind}|${l.text}"; val n = nth.merge(k, 1, Int::plus)!!; val pos = inMinute.merge(l.at, 1, Int::plus)!!
+                val hit = hits[i]; if (hit != null && (l.file == null || hit.file.isNotEmpty())) continue
+                var f: Stored? = null
+                if (l.file != null) {
+                    if (app.media.free < Packs.FREE / 2 + l.file.size) throw Packs.Full()
+                    // 語音有時候用 mp4 的副檔名，照樣當成語音
+                    val label = if (l.kind == "[語音訊息]") l.file.name.replace(Regex("\\.mp4$", RegexOption.IGNORE_CASE), ".m4a") else l.file.name
+                    f = try { l.file.open().use { app.media.take(it, label) } } catch (_: java.io.IOException) { null }
+                    if (f != null && l.kind != "[檔案]") f = f.copy(label = "")
+                }
+                if (l.kind.isNotEmpty()) sum = if (f == null) sum.copy(lost = sum.lost + 1) else sum.copy(files = sum.files + 1)
+                if (hit != null) { if (f != null) { lock.withLock { dao.setFile(hit.id, f.file, f.label) }; sum = sum.copy(filled = sum.filled + 1) } }
+                else {
+                    val text = if (l.kind.isEmpty()) l.text else listOf(if (f != null && l.kind == "[檔案]") Media.text(f) else l.kind, l.text).filter { it.isNotEmpty() }.joinToString(" ")
+                    batch += Message(roomId = room, sender = sender, text = text, at = if (t.coarse) l.at + minOf((pos - 1) * 100L, 59_900L) else l.at, out = out, uniq = hash("$k|$n"), file = f?.file.orEmpty(), fileName = f?.label.orEmpty())
+                }
+                if (batch.size >= 200 || f != null && i % 10 == 0) flush()
+            }
+        } finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { flush(); lock.withLock { refreshLast(room) } } }
+        return sum
+    }
+
+    /**
+     * 下載檔的每一則，對到已經記過的哪一則。一則只能被對一次。
+     * 先對時間幾乎一樣的，剩下的才放寬，免得把這一張圖補到下一張的位置。
+     */
+    private fun pair(l: List<PackLine>, me: String, coarse: Boolean, have: List<Message>): Array<Message?> {
+        val hit = arrayOfNulls<Message>(l.size); val used = HashSet<Long>(); val at = LongArray(have.size) { have[it].at }
+        fun pass(before: Long, after: Long, ok: (PackLine, Message) -> Boolean) = l.forEachIndexed { i, x ->
+            if (hit[i] != null) return@forEachIndexed
+            var k = at.binarySearch(x.at - before).let { if (it < 0) -it - 1 else it }; while (k > 0 && at[k - 1] >= x.at - before) k--
+            var best: Message? = null
+            while (k < have.size && at[k] <= x.at + after) { val m = have[k++]; if (m.id !in used && m.out == (x.sender == me) && ok(x, m) && (best == null || !coarse && kotlin.math.abs(m.at - x.at) < kotlin.math.abs(best.at - x.at))) best = m }
+            if (best != null) { hit[i] = best; used += best.id }
+        }
+        fun bee(m: Message) = m.uniq.startsWith(Beeper.PREFIX)
+        fun text(x: PackLine, m: Message) = x.kind.isEmpty() && m.text.trim() == x.text
+        fun pic(x: PackLine, m: Message) = x.kind.isNotEmpty() && Media.kindOf(m.text) == Media.TAGS[x.kind]
+        if (coarse) { pass(0, 59_999) { x, m -> text(x, m) || pic(x, m) }; pass(60_000, 119_999) { x, m -> !bee(m) && (text(x, m) || pic(x, m)) } }
+        else {
+            pass(1_500, 1_500) { x, m -> text(x, m) || pic(x, m) }
+            // Beeper 和下載檔用同一個時間：時間一樣、只是寫法不同（例如分享連結），也是同一則
+            pass(5, 5) { x, m -> bee(m) && x.kind.isEmpty() == (Media.kindOf(m.text) == null) }
+            pass(120_000, 120_000) { x, m -> text(x, m) }
+            pass(30_000, 30_000) { x, m -> !bee(m) && pic(x, m) }
+        }
+        return hit
+    }
+
     // ── Beeper ──
 
     /**

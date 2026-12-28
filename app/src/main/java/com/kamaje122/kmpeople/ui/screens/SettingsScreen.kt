@@ -247,6 +247,7 @@ private fun Data(vm: MainViewModel, s: AppSettings, go: (String) -> Unit) {
     Block("照片和檔案") {
         SwitchRow("自動存下照片", "對方傳照片來、通知裡有圖時，放進聊天室", s.media) { on -> vm.set { it.copy(media = on) } }
         Text("用了 ${Media.size(used)}。在 LINE、IG 或相簿按「分享」→ KM 人脈，也可以放進來。備份檔不包含照片和檔案。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        KmButton("搬以前的照片和檔案", { vm.km.packs.reset(); go("pack") }, Modifier.fillMaxWidth(), "📦")
         if (used > 0) KmButton("刪掉全部照片和檔案", { clear = true }, Modifier.fillMaxWidth(), "🧹", Tone.OUTLINE)
     }
     if (clear) ConfirmDialog("刪掉全部照片和檔案？", "只刪 KM 人脈裡的，文字對話都留著。原本 App 裡的不受影響。", "刪掉", { clear = false }) { clear = false; vm.io { vm.km.recorder.clearMedia(); used = 0 } }
