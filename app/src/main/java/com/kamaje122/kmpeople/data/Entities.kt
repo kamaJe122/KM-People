@@ -2,6 +2,7 @@ package com.kamaje122.kmpeople.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.kamaje122.kmpeople.notion.NotionParser
@@ -50,9 +51,14 @@ data class Person(
     fun accounts(p: Platform): List<String> = own(p).ifEmpty { when (p) { Platform.THREADS -> own(Platform.IG); Platform.WHATSAPP -> own(Platform.SMS); else -> emptyList() } }
 
     /** 真的填在 [p] 那幾格的，不含借用別格的 */
-    fun own(p: Platform): List<String> {
+    fun own(p: Platform): List<String> = cache.getOrPut(p) { read(p) }
+    /** 認人時每個人都要看一遍，欄位只拆一次 */
+    @delegate:Ignore private val cache by lazy { java.util.concurrent.ConcurrentHashMap<Platform, List<String>>() }
+    @delegate:Ignore private val extra by lazy { if (fields == "[]") emptyList() else NotionParser.fromJson(fields) }
+
+    private fun read(p: Platform): List<String> {
         val first = when (p) { Platform.LINE -> line; Platform.IG -> instagram; Platform.SMS -> phone; else -> "" }
-        val more = if (fields == "[]") emptyList() else NotionParser.fromJson(fields).filter { if (p == Platform.SMS) NotionParser.isPhone(it.name, it.type) else NotionParser.platformOf(it) == p }.sortedBy { NotionParser.slot(it.name) }.map { it.value }
+        val more = extra.filter { if (p == Platform.SMS) NotionParser.isPhone(it.name, it.type) else NotionParser.platformOf(it) == p }.sortedBy { NotionParser.slot(it.name) }.map { it.value }
         return (listOf(first) + more).flatMap(::split).distinct()
     }
 

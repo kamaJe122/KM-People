@@ -37,8 +37,8 @@ object Phone {
 
     fun view(c: Context, uri: String) = ReplyHub.start(c, Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
     /** 只打開撥號畫面，不會直接撥出去 */
-    fun dial(c: Context, n: String) = ReplyHub.start(c, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)))
-    fun sms(c: Context, n: String) = ReplyHub.start(c, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", n, null)))
+    fun dial(c: Context, n: String) = ReplyHub.start(c, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", Tel.dial(n), null)))
+    fun sms(c: Context, n: String) = ReplyHub.start(c, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", Tel.dial(n).substringBefore(','), null)))
     fun mail(c: Context, a: String) = ReplyHub.start(c, Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", a, null)))
     fun map(c: Context, a: String) = view(c, "geo:0,0?q=" + Uri.encode(a))
 

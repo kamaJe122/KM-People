@@ -63,7 +63,7 @@ class Recorder(private val app: KmApp) {
         var room = find(r) ?: link(ChatRoom(roomId(platform, r.rawKey), platform.id, r.name, r.isGroup, firstAt = r.messages.first().at), dao.people())
         room = room.copy(name = r.name)
         val recent = dao.recent(room.id, 60).filter { !it.uniq.startsWith(ATTACHED) }.toMutableList(); val bee = app.beeper.linked(room.id)
-        var added = 0; var incoming = 0
+        var added = 0; var incoming = 0; val claimed = HashSet<Long>()
         dao.upsertRoom(room)
         for (m in r.messages) {
             val sender = if (m.out) "" else m.sender.ifEmpty { r.name }
@@ -71,8 +71,11 @@ class Recorder(private val app: KmApp) {
             // 有接 Beeper 的聊天室也放寬：同一則在兩邊的時間會差一點，漏掉的 Beeper 會補
             val near = if (m.out || bee) 120_000L else 1_500L
             val pic = s.media && (m.uri != null || m.picture != null); fun Message.off() = kotlin.math.abs(at - m.at)
+            // 放寬時間時，一則只能抵一則：兩分鐘內回兩次「好的」是兩則
+            fun free(o: Message) = near <= 1_500 || o.id !in claimed
             // 圖常常慢一步：先來一則只有字的，過一會兒同一則才補上圖
-            val same = recent.filter { o -> o.out == m.out && (o.out || o.sender == sender) && (o.text == m.text || bee && sameMedia(o.text, m.text)) && (o.off() <= near || pic && o.file.isEmpty() && Media.kindOf(m.text) != null && o.off() <= 30_000) }
+            val same = recent.filter { o -> free(o) && o.out == m.out && (o.out || o.sender == sender) && (o.text == m.text || bee && sameMedia(o.text, m.text)) && (o.off() <= near || pic && o.file.isEmpty() && Media.kindOf(m.text) != null && o.off() <= 30_000) }
+            same.minByOrNull { it.off() }?.let { claimed += it.id }
             var got: Stored? = null
             if (!pic) { if (same.isNotEmpty()) continue }
             else {

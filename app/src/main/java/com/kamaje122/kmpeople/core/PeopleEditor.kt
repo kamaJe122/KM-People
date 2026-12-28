@@ -102,7 +102,7 @@ class PeopleEditor(private val app: KmApp) {
      * @param before 畫面上原本看到的內容 @param extra 再多加一個，不動原本的 @throws ChangedElsewhere Notion 上已經是別的內容
      */
     suspend fun saveAccount(id: String, p: Platform, before: String, value: String, extra: Boolean = false) {
-        fun List<Prop>.slots() = (if (p == Platform.SMS) filter { NotionParser.isPhone(it.name, it.type) }.ifEmpty { listOfNotNull(firstOrNull { it.type == "phone_number" && NotionParser.platformOf(it.name, it.type) == null }) } else filter { NotionParser.platformOf(it.name, it.type) == p }).sortedBy { NotionParser.slot(it.name) }
+        fun List<Prop>.slots() = (if (p == Platform.SMS) filter { NotionParser.isPhone(it.name, it.type) }.ifEmpty { listOfNotNull(firstOrNull { it.type == "phone_number" && NotionParser.platformOf(it.name, it.type) == null && !NotionParser.isOthers(it.name) }) } else filter { NotionParser.platformOf(it.name, it.type) == p }).sortedBy { NotionParser.slot(it.name) }
         val type = when (p) { Platform.SMS -> "phone_number"; Platform.WHATSAPP -> "rich_text"; else -> "url" }
         val api = app.sync.api(); val new = value.trim(); val old = before.trim(); var props = api.props(db)
         if (props.slots().isEmpty()) props = addField(p.field, type)

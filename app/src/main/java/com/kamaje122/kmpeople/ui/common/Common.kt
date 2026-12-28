@@ -1,5 +1,8 @@
 package com.kamaje122.kmpeople.ui.common
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -209,6 +212,18 @@ fun SecureWindow() {
 }
 
 /** 時間顯示的規則都放這裡，方便測試。 */
+/** 一段話加按鈕。小螢幕或字放大時按鈕換到下一行，字才不會被擠成一直條。 */
+@Composable
+fun TextAndButtons(modifier: Modifier, text: @Composable RowScope.() -> Unit, buttons: @Composable RowScope.() -> Unit) {
+    val roomy = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale >= 330
+    val gap = Arrangement.spacedBy(10.dp)
+    if (roomy) Row(modifier.fillMaxWidth(), gap, Alignment.CenterVertically) { text(); buttons() }
+    else Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), gap, Alignment.CenterVertically, content = text)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically, content = buttons)
+    }
+}
+
 object When {
     private val WEEK = "一二三四五六日"
     fun date(ms: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
