@@ -5,4 +5,15 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
     <style name="KmBase" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- 權限面板：透明背景，後面的畫面變暗 -->
+    <style name="Theme.Km.Permission" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.32</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+    </style>
 </resources>

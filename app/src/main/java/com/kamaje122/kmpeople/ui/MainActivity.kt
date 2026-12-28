@@ -19,8 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.km
+import com.kamaje122.kmpeople.permission.AppPermissions
 import com.kamaje122.kmpeople.ui.common.LockGate
 import com.kamaje122.kmpeople.ui.common.toast
 import com.kamaje122.kmpeople.ui.screens.AccountPage
@@ -73,6 +75,10 @@ class MainActivity : ComponentActivity() {
                             stack = stack.dropLast(1).ifEmpty { listOf("home") }
                         }
                         BackHandler(enabled = stack.size > 1, onBack = back)
+                        // 每一版第一次打開時，把還沒開的權限一次列出來（解鎖後、在首頁時才跳，不打斷教學和匯入）
+                        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                            if (stack.last() == "home" && AppPermissions.due(this@MainActivity) > 0) AppPermissions.open(this@MainActivity)
+                        }
                         val page = stack.last(); val arg = page.substringAfter('/', "")
                         holder.SaveableStateProvider(page) {
                             when (page.substringBefore('/')) {

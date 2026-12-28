@@ -47,6 +47,7 @@ import com.kamaje122.kmpeople.core.SyncState
 import com.kamaje122.kmpeople.data.AppSettings
 import com.kamaje122.kmpeople.data.Backup
 import com.kamaje122.kmpeople.data.Platform
+import com.kamaje122.kmpeople.permission.AppPermissions
 import com.kamaje122.kmpeople.ui.MainViewModel
 import com.kamaje122.kmpeople.ui.common.BackButton
 import com.kamaje122.kmpeople.ui.common.Block
@@ -84,7 +85,8 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
     val sync by vm.syncState.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle(); val count by vm.messageCount.collectAsStateWithLifecycle()
     val bee by vm.km.beeper.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx) }
+    var missing by remember { mutableStateOf(AppPermissions.missing(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx); missing = AppPermissions.missing(ctx) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("設定", fontWeight = FontWeight.Bold) })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -96,7 +98,10 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
             }
             Block("隱私") { Entry("🔐", "隱私與上鎖", if (s.locked) "已上鎖" else "沒有上鎖") { go("settings/privacy") } }
             Block("資料") { Entry("💾", "資料與備份", "$count 則訊息・" + if (Cloud.trouble(s)) "⚠️ 雲端備份停住了" else if (s.cloud) "☁️ 自動備份中" else "保留${KEEP.name(s.keepDays)}") { go("settings/data") } }
-            Block("更新") { Entry("🎁", "更新", if (update is UpdateState.Available) "有新版本！" else "目前 ${BuildConfig.VERSION_NAME}") { go("settings/update") } }
+            Block("更新") {
+                Entry("🎁", "更新", if (update is UpdateState.Available) "有新版本！" else "目前 ${BuildConfig.VERSION_NAME}") { go("settings/update") }
+                Entry("🔑", "手機權限", if (missing.isEmpty()) "都開好了・每次更新後會檢查" else "⚠️ 還有 ${missing.size} 個沒開：${missing.joinToString("、") { it.title }}") { AppPermissions.open(ctx) }
+            }
             Block("關於") { Entry("ℹ️", "關於", "做得到和做不到的事") { go("settings/about") }; Entry("🧭", "重看設定教學", "") { go("setup") } }
         }
     }
