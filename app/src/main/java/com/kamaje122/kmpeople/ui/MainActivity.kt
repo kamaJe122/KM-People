@@ -43,6 +43,8 @@ import com.kamaje122.kmpeople.ui.screens.MergeScreen
 import com.kamaje122.kmpeople.ui.screens.NewFieldPage
 import com.kamaje122.kmpeople.ui.screens.PackPage
 import com.kamaje122.kmpeople.ui.screens.ProfileScreen
+import com.kamaje122.kmpeople.ui.screens.RealmScreen
+import com.kamaje122.kmpeople.ui.screens.RealmsPage
 import com.kamaje122.kmpeople.ui.screens.SettingsPage
 import com.kamaje122.kmpeople.ui.screens.SetupScreen
 import com.kamaje122.kmpeople.ui.theme.KmTheme
@@ -53,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、edit/人、account/人/平台/第幾個（new 是再加一個）、merge/人、new/聊天室、who（連續認人）、folder/分類、files/聊天室、kin/學生、batch（一次傳給多位）、route（今天路線）、check（檢查資料）、field、import、attach/聊天室、link/聊天室、settings/分類。 */
+/** 頁面用字串堆疊記住：home、setup、chat/代號、profile/人、realms、realm/代號、edit/人、account/人/平台/第幾個（new 是再加一個）、merge/人、new/聊天室、who（連續認人）、folder/分類、files/聊天室、kin/學生、batch（一次傳給多位）、route（今天路線）、check（檢查資料）、field、import、attach/聊天室、link/聊天室、settings/分類。 */
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
@@ -98,6 +100,11 @@ class MainActivity : ComponentActivity() {
                                 "setup" -> SetupScreen(vm, arg.toIntOrNull() ?: 0, back)
                                 "chat" -> ChatScreen(vm, arg.substringBefore('/'), go, back, { new -> stack = stack.dropLast(1) + "chat/$new" }, arg.substringAfter('/', "").toLongOrNull() ?: 0)
                                 "profile" -> ProfileScreen(vm, arg, go, back)
+                                "realms" -> RealmsPage(vm, go, back)
+                                "realm" -> RealmScreen(vm, arg.substringBefore('/'), arg.substringAfter('/', "") == "pick", go, back) { next ->
+                                    holder.removeState(page)
+                                    stack = stack.dropLast(1) + next
+                                }
                                 // 認完人，直接回到那個人的聊天室
                                 "link" -> LinkScreen(vm, arg, go, back) { person -> stack = stack.filter { !it.startsWith("link/") && it != "chat/$arg" } + "chat/$person" }
                                 "who" -> WhoPage(vm, go, back)
@@ -131,8 +138,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
 
     private fun receive(i: Intent) {
-        // KM 人脈自己的通知。別的 App 也叫得動這個入口，所以只收這兩種頁面；上鎖時照樣要先解鎖
-        if (i.action == OPEN) { i.getStringExtra(PAGE)?.takeIf { it.matches(Regex("(chat|profile)/[0-9a-zA-Z-]+")) }?.let { vm.open.value = it }; return }
+        // KM 人脈自己的通知與桌面領域捷徑。別的 App 也叫得動這個入口，所以只收允許的頁面；上鎖時照樣要先解鎖
+        if (i.action == OPEN) { i.getStringExtra(PAGE)?.takeIf { it.matches(Regex("(chat|profile|realm)/[0-9a-zA-Z_-]+|realms")) }?.let { vm.open.value = it }; return }
         val many = i.action == Intent.ACTION_SEND_MULTIPLE; if (!many && i.action != Intent.ACTION_SEND) return
         val uris = if (many) IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty() else listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java))
         if (uris.isEmpty()) { toast(this, "只能收照片、檔案或 LINE 的聊天記錄"); return }

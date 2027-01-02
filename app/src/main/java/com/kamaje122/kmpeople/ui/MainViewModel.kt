@@ -78,6 +78,8 @@ data class HomeState(val people: List<Person> = emptyList(), val threads: List<C
     /** 通訊錄裡看得到的人，照姓氏筆畫排好 */
     val contacts: List<Person> by lazy { val c = Collator.getInstance(Locale.TAIWAN); people.filter { !it.child && !it.gone }.sortedWith { a, b -> c.compare(a.name, b.name) } }
     fun thread(key: String): ChatThread? = threads.firstOrNull { it.key == key } ?: byId[key]?.let { ChatThread(key, it, emptyList(), marks[key] ?: Mark()) }
+    /** 聊天室後來認出是某個人時，舊的聊天室代號也能找到他現在那間 */
+    fun resolveThread(key: String): ChatThread? = thread(key) ?: threads.firstOrNull { th -> th.rooms.any { it.id == key } }
 
     private val twins: Set<String> by lazy { contacts.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys }
     /** 同名的人名字後面加電話最後三碼，不同名就是空字串 */
@@ -170,7 +172,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun detach(room: String) = io { km.recorder.detach(room) }
     fun deleteMessage(m: MessageRow) = io { km.recorder.deleteMessage(m.id, m.roomId) }
     fun mark(t: ChatThread, f: (Mark) -> Mark) = km.marks.update(t.key, t.rooms.map { it.id }, f)
-    fun deleteChat(t: ChatThread) = io { t.rooms.forEach { km.recorder.deleteRoom(it.id) }; if (t.person == null) km.marks.change { it - t.key } else mark(t) { it.copy(hidden = 0, done = 0) } }
+    fun deleteChat(t: ChatThread) = io { t.rooms.forEach { km.recorder.deleteRoom(it.id) }; if (t.person == null) { km.marks.change { it - t.key }; km.realms.dropMemberEverywhere(t.key) } else mark(t) { it.copy(hidden = 0, done = 0) } }
     fun pin(t: ChatThread) = io {
         val on = !t.pinned
         if (t.person != null) dao.person(t.key)?.let { dao.upsertPeople(listOf(it.copy(pinned = on))) } else km.recorder.edit(t.key) { it.copy(pinned = on) }
