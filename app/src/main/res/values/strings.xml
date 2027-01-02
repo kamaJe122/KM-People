@@ -3,4 +3,6 @@
     <string name="app_name">KM 人脈</string>
     <string name="attach_files">放進聊天室</string>
     <string name="import_line">匯入 LINE 聊天記錄</string>
+    <string name="line_search_service_label">KM 人脈（LINE 自動搜尋）</string>
+    <string name="line_search_service_desc">只在你從 KM 人脈打開 LINE、且原本的聊天室入口失效時，自動點 LINE 上方搜尋欄並填入聊天室名稱。不會讀取對話內容，也不會自動送出訊息。</string>
 </resources>

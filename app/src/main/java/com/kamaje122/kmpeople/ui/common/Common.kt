@@ -184,10 +184,13 @@ fun <T> PickDialog(title: String, options: List<Pair<T, String>>, now: T, onDism
 )
 
 object Clip {
-    fun copy(c: Context, text: String, toast: String, sensitive: Boolean = false) {
+    fun copySilent(c: Context, text: String, sensitive: Boolean = false) {
         val data = ClipData.newPlainText("KM", text)
         if (sensitive && Build.VERSION.SDK_INT >= 33) data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         c.getSystemService(ClipboardManager::class.java).setPrimaryClip(data)
+    }
+    fun copy(c: Context, text: String, toast: String, sensitive: Boolean = false) {
+        copySilent(c, text, sensitive)
         toast(c, toast)
     }
     /** 金鑰用完就從剪貼簿拿掉 */

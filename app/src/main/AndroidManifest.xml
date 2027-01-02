@@ -115,6 +115,20 @@
         <!-- 早上九點的提醒、班別的勿擾開關 -->
         <receiver android:name=".notify.AlarmReceiver" android:exported="false" />
 
+        <!-- 可選：LINE 通知入口失效時，自動點開 LINE 搜尋並填入聊天室名稱（僅監聽 LINE，12 秒自動失效） -->
+        <service
+            android:name=".core.LineSearchService"
+            android:exported="false"
+            android:label="@string/line_search_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/line_search_service" />
+        </service>
+
         <!-- 每天自動備份到 Google 雲端 -->
         <service android:name=".core.CloudJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
