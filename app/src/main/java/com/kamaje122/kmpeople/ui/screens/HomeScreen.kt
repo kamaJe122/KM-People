@@ -73,6 +73,7 @@ import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.Query
 import com.kamaje122.kmpeople.ui.common.toast
 import androidx.compose.foundation.verticalScroll
+import com.kamaje122.kmpeople.core.RealmOpener
 import com.kamaje122.kmpeople.core.Recorder
 import com.kamaje122.kmpeople.core.SyncState
 import com.kamaje122.kmpeople.data.MessageRow
@@ -152,6 +153,7 @@ private fun ChatsTab(vm: MainViewModel, home: HomeState, go: (String) -> Unit) {
     val query = remember(q) { Query.of(q) }
     val hits by produceState<List<MessageRow>>(emptyList(), q) { value = if (q.isBlank()) emptyList() else { delay(250); vm.search(query) } }
     val files by produceState<List<MessageRow>>(emptyList(), q) { value = if (query.words.isEmpty() || query.filtered) emptyList() else { delay(250); vm.searchFiles(query.words) } }
+    val realms by vm.km.realms.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -159,7 +161,10 @@ private fun ChatsTab(vm: MainViewModel, home: HomeState, go: (String) -> Unit) {
                 if (searching) SearchField(q, "找人，或找一句說過的話") { q = it }
                 else Text("聊天", fontWeight = FontWeight.Bold)
             },
-            actions = { IconButton({ searching = !searching; q = "" }) { Icon(if (searching) Icons.Filled.Clear else Icons.Filled.Search, if (searching) "關閉搜尋" else "搜尋") } },
+            actions = {
+                if (!searching) TextButton({ go("realms") }) { Text("🌐 領域" + if (realms.isEmpty()) "" else " ${realms.size}", fontWeight = FontWeight.Bold) }
+                IconButton({ searching = !searching; q = "" }) { Icon(if (searching) Icons.Filled.Clear else Icons.Filled.Search, if (searching) "關閉搜尋" else "搜尋") }
+            },
         )
         if (!searching) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val chip: @Composable (String, String) -> Unit = { id, label -> FilterChip(pick == id, { pick = if (pick == id) Pick.ALL.name else id }, { Text(label) }) }
@@ -295,7 +300,10 @@ private fun HitRow(t: ChatThread, m: MessageRow, onClick: () -> Unit) {
 @Composable
 private fun ThreadMenu(vm: MainViewModel, t: ChatThread, go: (String) -> Unit, onClose: () -> Unit) {
     var delete by remember { mutableStateOf(false) }; var folder by remember { mutableStateOf(false) }
+    var realm by remember { mutableStateOf(false) }; var openPlatform by remember { mutableStateOf(false) }
     if (folder) FolderDialog(vm, t, onClose)
+    else if (realm) PutInRealmDialog(vm, t, go, onClose)
+    else if (openPlatform) OpenPlatformDialog(vm, t, onClose)
     else if (delete) ConfirmDialog("刪除「${t.name}」的對話？", "只刪這支手機裡的紀錄，${t.platforms.joinToString("、") { it.label }} 裡的訊息和 Notion 都不受影響。刪掉後救不回來。", "刪除", onClose) { vm.deleteChat(t); onClose() }
     else AlertDialog(
         onDismissRequest = onClose, title = { Text(t.name) }, confirmButton = { TextButton(onClose) { Text("關閉") } },
@@ -305,6 +313,8 @@ private fun ThreadMenu(vm: MainViewModel, t: ChatThread, go: (String) -> Unit, o
                 if (t.unread > 0) KmButton("標成已讀", { vm.read(t); onClose() }, Modifier.fillMaxWidth(), "✅")
                 if (t.waiting) KmButton("不用回了", { vm.mark(t) { it.copy(done = t.lastAt) }; onClose() }, Modifier.fillMaxWidth(), "⏳")
                 KmButton(if (t.hidden) "放回列表" else "收起來", { val was = t.hidden; vm.mark(t) { it.copy(hidden = if (was) 0 else t.lastAt) }; onClose() }, Modifier.fillMaxWidth(), "📥")
+                KmButton("放進領域", { realm = true }, Modifier.fillMaxWidth(), "🌐")
+                KmButton("預設開啟：${RealmOpener.target(t).label}", { openPlatform = true }, Modifier.fillMaxWidth(), "🚀")
                 KmButton(if (t.mark.folder.isEmpty()) "放進分類" else "分類：${t.mark.folder}", { folder = true }, Modifier.fillMaxWidth(), "🗂")
                 if (t.person != null) KmButton("看個人資料", { onClose(); go("profile/${t.key}") }, Modifier.fillMaxWidth(), "👤")
                 if (t.unknown) KmButton("這是誰？", { onClose(); go("link/${t.key}") }, Modifier.fillMaxWidth(), "❓")

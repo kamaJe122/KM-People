@@ -25,20 +25,24 @@ data class Mark(
     val due: String = "",
     val dueWhat: String = "",
     val kin: List<Kin> = emptyList(),
+    /** 點擊聊天室時預設打開哪裡：空的 = 自動、km = 留在 KM 人脈、平台代號（line/ig…）或 room:聊天室代號 */
+    val openWith: String = "",
 ) {
     /** 聊天室後來認出是誰時，兩邊的記號合在一起 */
-    fun with(o: Mark) = Mark(folder.ifEmpty { o.folder }, maxOf(hidden, o.hidden), maxOf(done, o.done), vip || o.vip, warn.ifEmpty { o.warn }, due.ifEmpty { o.due }, if (due.isEmpty()) o.dueWhat else dueWhat, kin.ifEmpty { o.kin })
+    fun with(o: Mark) = Mark(folder.ifEmpty { o.folder }, maxOf(hidden, o.hidden), maxOf(done, o.done), vip || o.vip, warn.ifEmpty { o.warn }, due.ifEmpty { o.due }, if (due.isEmpty()) o.dueWhat else dueWhat, kin.ifEmpty { o.kin }, openWith.ifEmpty { o.openWith })
 
     fun toJson() = JSONObject().apply {
         if (folder.isNotEmpty()) put("folder", folder); if (hidden > 0) put("hidden", hidden); if (done > 0) put("done", done); if (vip) put("vip", true)
         if (warn.isNotEmpty()) put("warn", warn); if (due.isNotEmpty()) put("due", due).put("dueWhat", dueWhat)
         if (kin.isNotEmpty()) put("kin", JSONArray(kin.map { JSONObject().put("id", it.id).put("role", it.role) }))
+        if (openWith.isNotEmpty()) put("openWith", openWith)
     }
 
     companion object {
         fun fromJson(o: JSONObject) = Mark(
             o.optString("folder"), o.optLong("hidden"), o.optLong("done"), o.optBoolean("vip"), o.optString("warn"), o.optString("due"), o.optString("dueWhat"),
             o.optJSONArray("kin")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Kin(it.getString("id"), it.optString("role")) } }.orEmpty(),
+            o.optString("openWith"),
         )
         fun all(o: JSONObject): Map<String, Mark> = o.keys().asSequence().associateWith { fromJson(o.getJSONObject(it)) }
         fun json(m: Map<String, Mark>) = JSONObject().apply { m.forEach { (k, v) -> put(k, v.toJson()) } }

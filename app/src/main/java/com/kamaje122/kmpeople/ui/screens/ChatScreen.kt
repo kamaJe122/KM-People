@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import com.kamaje122.kmpeople.core.Recorder
+import com.kamaje122.kmpeople.core.RealmOpener
 import com.kamaje122.kmpeople.core.ReplyHub
 import com.kamaje122.kmpeople.data.ChatRoom
 import com.kamaje122.kmpeople.data.Message
@@ -130,6 +131,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     var only by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(focus) { if (focus > 0) limit = maxOf(limit, withContext(Dispatchers.IO) { vm.since(key, focus) } + 30) }
     var warn by remember { mutableStateOf(false) }; var due by remember { mutableStateOf(false) }; var folder by remember { mutableStateOf(false) }
+    var realm by remember { mutableStateOf(false) }; var openPlatform by remember { mutableStateOf(false) }
     val call = rememberCaller(); val days by remember(key) { vm.days(key) }.collectAsStateWithLifecycle(emptyList())
     val all by remember(key, limit, only) { if (only.isEmpty()) vm.messages(t, limit) else vm.ofSender(key, only, limit) }.collectAsStateWithLifecycle(null, context = Dispatchers.Main.immediate)
     val rows = all?.filter { platform.isEmpty() || it.platform == platform || it.roomId == platform }
@@ -166,6 +168,8 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
                                 l.forEach { d -> entry("↗️ 打開 " + if (l.size == 1) p.label else t.label(d)) { ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null })?.let { toast(ctx, it) } } }
                             }
                             if (t.rooms.isNotEmpty()) entry("🗂 照片、檔案、連結") { go("files/$key") }
+                            entry("🌐 放進領域") { realm = true }
+                            entry("🚀 預設開啟：${RealmOpener.target(t).label}") { openPlatform = true }
                             entry(if (t.mark.vip) "⭐ 取消重要聯絡人" else "⭐ 設成重要聯絡人") { val on = !t.mark.vip; vm.mark(t) { it.copy(vip = on) }; if (on) toast(ctx, "安靜時段裡，${t.name} 傳訊息照樣會提醒") }
                             entry("⚠️ " + if (t.mark.warn.isEmpty()) "加註記" else "改註記") { warn = true }
                             entry("⏳ " + if (t.mark.due.isEmpty()) "設交件日" else "改交件日") { due = true }
@@ -205,6 +209,8 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
     if (warn) TextDialog("註記", "例如：棄單 2 次", t.mark.warn, "好", { warn = false }, clear = "拿掉") { v -> vm.mark(t) { it.copy(warn = v) }; warn = false }
     if (due) DueDialog(vm, t) { due = false }
     if (folder) FolderDialog(vm, t) { folder = false }
+    if (realm) PutInRealmDialog(vm, t, go) { realm = false }
+    if (openPlatform) OpenPlatformDialog(vm, t) { openPlatform = false }
     if (delete) ConfirmDialog("刪除「${t.name}」的對話？", "只刪這支手機裡的紀錄，原本 App 裡的訊息和 Notion 都不受影響。刪掉後救不回來。", "刪除", { delete = false }) { delete = false; vm.deleteChat(t); if (t.person == null) back() }
 }
 

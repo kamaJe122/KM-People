@@ -86,6 +86,7 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
     val sync by vm.syncState.collectAsStateWithLifecycle(); val update by vm.updateState.collectAsStateWithLifecycle(); val count by vm.messageCount.collectAsStateWithLifecycle()
     val maps = remember { GoogleMaps(ctx) }
     val bee by vm.km.beeper.state.collectAsStateWithLifecycle()
+    val realms by vm.km.realms.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
     var missing by remember { mutableStateOf(AppPermissions.missing(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx); missing = AppPermissions.missing(ctx) }
@@ -99,6 +100,7 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
                 Entry("🔔", "通知紀錄", if (!access) "⚠️ 還沒打開" else "記錄中・" + Platform.entries.filter { it.id !in s.off }.joinToString("、") { it.label }) { go("settings/notify") }
             }
             Block("聊天和提醒") {
+                Entry("🌐", "領域與桌面捷徑", if (realms.isEmpty()) "長按桌面小圖示，直接打開一組聊天室" else realms.joinToString("、") { "${it.emoji}${it.name}" }) { go("realms") }
                 Entry("⚡", "常用回覆", if (s.replies.isEmpty()) "還沒有" else s.replies.take(3).joinToString("、") { it.text }) { go("settings/replies") }
                 Entry("⏰", "提醒和安靜時段", listOfNotNull("生日".takeIf { s.birthdayNotice }, "到期日".takeIf { s.dueFields.isNotEmpty() }, "來電".takeIf { s.callNotice }, s.shift.ifEmpty { null }?.let { "🌙 $it" }).joinToString("・").ifEmpty { "都沒有打開" }) { go("settings/remind") }
             }
