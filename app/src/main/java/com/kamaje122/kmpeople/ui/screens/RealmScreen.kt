@@ -76,8 +76,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kamaje122.kmpeople.core.Avatars
+import com.kamaje122.kmpeople.core.LineSearch
 import com.kamaje122.kmpeople.core.RealmOpener
 import com.kamaje122.kmpeople.core.RealmShortcuts
 import com.kamaje122.kmpeople.core.ReplyHub
@@ -119,6 +122,8 @@ fun RealmsPage(vm: MainViewModel, go: (String) -> Unit, back: () -> Unit) {
     val home by vm.home.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     val canPin = remember { RealmShortcuts.canPin(ctx) }
+    var lineAuto by remember { mutableStateOf(LineSearch.isEnabled(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { lineAuto = LineSearch.isEnabled(ctx) }
 
     Scaffold(
         topBar = {
@@ -141,10 +146,13 @@ fun RealmsPage(vm: MainViewModel, go: (String) -> Unit, back: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("📱 長按桌面的「KM 人脈」小圖示，就能直接選要打開哪一個領域", fontWeight = FontWeight.Bold)
                         Text("前 4 個領域會直接出現在桌面長按選單；你也可以把常用的領域或「選擇領域」釘選成桌面上的獨立小圖示。", style = MaterialTheme.typography.bodySmall)
-                        if (canPin) {
-                            KmButton("釘選「選擇領域」小圖示到桌面", {
-                                if (!RealmShortcuts.pinPicker(ctx)) toast(ctx, "這個桌面目前不支援釘選捷徑")
-                            }, icon = "📌", tone = Tone.OUTLINE)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (canPin) {
+                                KmButton("釘選「選擇領域」", {
+                                    if (!RealmShortcuts.pinPicker(ctx)) toast(ctx, "這個桌面目前不支援釘選捷徑")
+                                }, icon = "📌", tone = Tone.OUTLINE)
+                            }
+                            KmButton(if (lineAuto) "LINE 自動搜尋：已開" else "設定 LINE 自動搜尋", { go("settings/linesearch") }, icon = "🔍", tone = Tone.OUTLINE)
                         }
                     }
                 }
@@ -839,7 +847,7 @@ private fun RealmItemMenu(
                         KmButton("這次打開 $label", {
                             onClose()
                             vm.read(t)
-                            ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null })?.let { toast(ctx, it) }
+                            ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null }, d.room?.name ?: t.name)?.let { toast(ctx, it) }
                         }, Modifier.fillMaxWidth(), "↗️")
                     }
                 }

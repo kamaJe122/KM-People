@@ -165,7 +165,7 @@ fun ChatScreen(vm: MainViewModel, key: String, go: (String) -> Unit, back: () ->
                             if (t.person != null) entry("🔗 加入他的另一個帳號") { go("merge/$key") }
                             Platform.entries.sortedBy { x -> t.platforms.indexOf(x).let { if (it < 0) 99 else it } }.forEach { p ->
                                 val l = t.doors(p).filter { it.room != null || ReplyHub.webLink(p, it.account) != null }
-                                l.forEach { d -> entry("↗️ 打開 " + if (l.size == 1) p.label else t.label(d)) { ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null })?.let { toast(ctx, it) } } }
+                                l.forEach { d -> entry("↗️ 打開 " + if (l.size == 1) p.label else t.label(d)) { ReplyHub.open(ctx, p, d.room?.id, d.account.ifEmpty { null }, d.room?.name ?: t.name)?.let { toast(ctx, it) } } }
                             }
                             if (t.rooms.isNotEmpty()) entry("🗂 照片、檔案、連結") { go("files/$key") }
                             entry("🌐 放進領域") { realm = true }

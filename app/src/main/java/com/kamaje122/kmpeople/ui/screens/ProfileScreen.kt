@@ -116,8 +116,8 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
                 val th = t ?: ChatThread(id, p, emptyList())
                 Platform.entries.forEach { x ->
                     val doors = th.doors(x); val own = p.own(x); fun edit(n: Int?): (() -> Unit)? = if (canEdit && !p.gone) ({ go("account/$id/${x.id}/${n ?: "new"}") }) else null
-                    if (doors.isEmpty()) PlatformRow(x, null, "", edit(0), null)
-                    doors.forEachIndexed { i, d -> PlatformRow(x, d.room, d.account, edit(own.indexOf(d.account).takeIf { it >= 0 }), if (i == doors.lastIndex && own.isNotEmpty()) edit(null) else null) }
+                    if (doors.isEmpty()) PlatformRow(x, null, "", p.name, edit(0), null)
+                    doors.forEachIndexed { i, d -> PlatformRow(x, d.room, d.account, p.name, edit(own.indexOf(d.account).takeIf { it >= 0 }), if (i == doors.lastIndex && own.isNotEmpty()) edit(null) else null) }
                 }
                 if (canEdit && !p.gone) Text("點帳號可以修改，按 ＋ 再加一個", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -170,14 +170,14 @@ fun ProfileScreen(vm: MainViewModel, id: String, go: (String) -> Unit, back: () 
 
 /** 一個帳號一行：填過就能打開，沒填過就按 ➕。點左邊的文字可以改；[more] 是同平台再加一個。 */
 @Composable
-private fun PlatformRow(x: Platform, room: ChatRoom?, a: String, edit: (() -> Unit)?, more: (() -> Unit)?) {
+private fun PlatformRow(x: Platform, room: ChatRoom?, a: String, fallbackName: String, edit: (() -> Unit)?, more: (() -> Unit)?) {
     val ctx = LocalContext.current; val known = a.isNotEmpty() || room != null
     val shown = if (a.isEmpty()) (if (room != null) "${room.name}\n" + (if (edit != null) "點這裡填帳號" else "收過訊息") else "還沒填") else if (x == Platform.SMS || x == Platform.WHATSAPP) a else Matcher.account(a)
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.width(72.dp)) { PlatformTag(x) }
         Text(shown, (if (edit != null) Modifier.clickable(onClickLabel = "改 ${x.label}", onClick = edit) else Modifier).weight(1f).padding(vertical = 12.dp), color = if (a.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (more != null) IconButton(more) { Text("＋", Modifier.semantics { contentDescription = "再加一個 ${x.label}" }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-        if (known) KmButton("打開", { ReplyHub.open(ctx, x, room?.id, a.ifEmpty { null })?.let { toast(ctx, it) } }, Modifier.semantics { contentDescription = "打開 ${x.label}" }, icon = "↗️")
+        if (known) KmButton("打開", { ReplyHub.open(ctx, x, room?.id, a.ifEmpty { null }, room?.name ?: fallbackName)?.let { toast(ctx, it) } }, Modifier.semantics { contentDescription = "打開 ${x.label}" }, icon = "↗️")
         else if (edit != null) KmButton("加入", edit, Modifier.semantics { contentDescription = "加 ${x.label}" }, icon = "➕", tone = Tone.OUTLINE)
     }
 }

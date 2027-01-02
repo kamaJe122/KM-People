@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.os.Build
 import com.kamaje122.kmpeople.BuildConfig
 import com.kamaje122.kmpeople.core.Cloud
+import com.kamaje122.kmpeople.core.LineSearch
 import com.kamaje122.kmpeople.core.Media
 import com.kamaje122.kmpeople.core.Phone
 import com.kamaje122.kmpeople.core.SyncState
@@ -76,7 +78,7 @@ private val KEEP = listOf(0 to "永久", 365 to "一年", 180 to "半年", 90 to
 private val LOCKS = listOf(0 to "馬上", 30 to "30 秒後", 120 to "2 分鐘後", 600 to "10 分鐘後")
 private fun <T> List<Pair<T, String>>.name(v: T) = firstOrNull { it.first == v }?.second ?: "$v"
 
-private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "beeper" to "登入聊天帳號", "maps" to "Google 地圖", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查", "replies" to "常用回覆", "remind" to "提醒和安靜時段")
+private val TITLES = mapOf("general" to "一般", "notion" to "Notion 通訊錄", "notify" to "通知紀錄", "privacy" to "隱私與上鎖", "data" to "資料與備份", "beeper" to "登入聊天帳號", "maps" to "Google 地圖", "cloud" to "自動備份到 Google 雲端", "update" to "更新", "about" to "關於", "trace" to "通知檢查", "replies" to "常用回覆", "remind" to "提醒和安靜時段", "linesearch" to "LINE 自動搜尋")
 
 /** 設定總覽：每一格直接看得到目前的狀態。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +91,8 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
     val realms by vm.km.realms.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(Phone.hasAccess(ctx)) }
     var missing by remember { mutableStateOf(AppPermissions.missing(ctx)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx); missing = AppPermissions.missing(ctx) }
+    var lineAuto by remember { mutableStateOf(LineSearch.isEnabled(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = Phone.hasAccess(ctx); missing = AppPermissions.missing(ctx); lineAuto = LineSearch.isEnabled(ctx) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("設定", fontWeight = FontWeight.Bold) })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -101,6 +104,7 @@ fun SettingsOverview(vm: MainViewModel, go: (String) -> Unit) {
             }
             Block("聊天和提醒") {
                 Entry("🌐", "領域與桌面捷徑", if (realms.isEmpty()) "長按桌面小圖示，直接打開一組聊天室" else realms.joinToString("、") { "${it.emoji}${it.name}" }) { go("realms") }
+                Entry("🔍", "LINE 自動搜尋", if (lineAuto) "✅ 已開啟・入口失效時自動點搜尋並填入名稱" else "入口失效時自動複製名稱；可開無障礙自動搜尋") { go("settings/linesearch") }
                 Entry("⚡", "常用回覆", if (s.replies.isEmpty()) "還沒有" else s.replies.take(3).joinToString("、") { it.text }) { go("settings/replies") }
                 Entry("⏰", "提醒和安靜時段", listOfNotNull("生日".takeIf { s.birthdayNotice }, "到期日".takeIf { s.dueFields.isNotEmpty() }, "來電".takeIf { s.callNotice }, s.shift.ifEmpty { null }?.let { "🌙 $it" }).joinToString("・").ifEmpty { "都沒有打開" }) { go("settings/remind") }
             }
@@ -132,7 +136,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
                 "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
-                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); "replies" -> RepliesBlocks(vm, s); "remind" -> RemindBlocks(vm, s, go); else -> About(vm)
+                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); "replies" -> RepliesBlocks(vm, s); "remind" -> RemindBlocks(vm, s, go); "linesearch" -> LineSearchBlocks(); else -> About(vm)
             }
         }
     }
@@ -325,5 +329,31 @@ private fun About(vm: MainViewModel) {
         ValueRow("原始碼", "GitHub") { Phone.view(ctx, "https://github.com/${BuildConfig.UPDATE_REPO}") }
         Text("簽章指紋（SHA-256）", style = MaterialTheme.typography.bodyMedium)
         Text(remember { vm.km.updater.signature() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LineSearchBlocks() {
+    val ctx = LocalContext.current
+    var enabled by remember { mutableStateOf(LineSearch.isEnabled(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = LineSearch.isEnabled(ctx) }
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Block("不用開權限就已經有的功能") {
+        Text("✅ 自動複製名稱＋開到 LINE 聊天頁", fontWeight = FontWeight.Bold)
+        Text("LINE 通知附帶的直達入口重開手機或放久了會失效。失效時，KM 人脈會自動複製這個聊天室在 LINE 裡的名稱，並直接打開 LINE 的「聊天」分頁，你只要點上方搜尋欄 → 鍵盤貼上就能找到。", color = soft)
+    }
+    Block("進階：自動點搜尋並輸入名稱（無障礙）") {
+        Text(if (enabled) "✅ 已開啟「KM 人脈（LINE 自動搜尋）」" else "尚未開啟（可選）", fontWeight = FontWeight.Bold)
+        Text("打開後，只要入口失效，開到 LINE 時會自動幫你點上方搜尋欄、把聊天室名稱填進去，停在搜尋結果讓你直接點開。", color = soft)
+        KmButton(if (enabled) "管理無障礙設定" else "到無障礙設定開啟", { LineSearch.openSettings(ctx) }, Modifier.fillMaxWidth(), "🔍", if (enabled) Tone.OUTLINE else Tone.FILLED)
+        if (Build.VERSION.SDK_INT >= 33 && !enabled) {
+            Text("💡 Android 13 以上如果在無障礙清單裡看到「KM 人脈」是灰色不能開：先按下面進應用程式資訊 → 右上角 ⋮ →「允許受限制的設定」，再回來開就能打勾。", style = MaterialTheme.typography.bodySmall, color = soft)
+            KmButton("打開應用程式資訊", { Phone.appInfo(ctx) }, Modifier.fillMaxWidth(), "⚙️", Tone.OUTLINE)
+        }
+    }
+    Block("隱私保護") {
+        Text("・這個輔助服務只在系統設定裡限定「LINE」這一個 App，完全看不到其他 App。")
+        Text("・只有你剛從 KM 人脈點開 LINE 的 12 秒內才會作用一次，填完搜尋欄或回到 KM 人脈就立刻停止。")
+        Text("・不會讀取你的對話內容，也不會自動幫你傳訊息。")
     }
 }

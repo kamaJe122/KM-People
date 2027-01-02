@@ -27,7 +27,7 @@ object Courier {
         }
         val p = room?.let { Platform.of(it.platform) } ?: way(t) ?: run { toast(c, "還不知道 ${t.name} 的任何帳號，先到個人資料填"); return false }
         Clip.copy(c, text, "已複製，到 ${p.label} 貼上就好")
-        val why = if (room != null) ReplyHub.open(c, room, t.person, !t.several(room.platform)) else ReplyHub.open(c, p, null, t.person)
+        val why = if (room != null) ReplyHub.open(c, room, t.person, !t.several(room.platform), copyName = false) else ReplyHub.open(c, p, null, t.person, copyName = false)
         why?.let { toast(c, "文字已複製。$it") }
         return false
     }

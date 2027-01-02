@@ -131,7 +131,7 @@ object RealmOpener {
         }
         Platform.of(w)?.let { p ->
             val d = t.doors(p).firstOrNull()
-            ReplyHub.open(c, p, d?.room?.id, d?.account?.ifEmpty { null })?.let { toast(c, it) }
+            ReplyHub.open(c, p, d?.room?.id, d?.account?.ifEmpty { null }, d?.room?.name ?: t.name)?.let { toast(c, it) }
             return
         }
         val r = t.chats.firstOrNull()

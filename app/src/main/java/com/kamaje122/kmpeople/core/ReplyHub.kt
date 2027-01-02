@@ -53,15 +53,22 @@ object ReplyHub {
     }
 
     /** [person] 只有一個帳號，或打開第一個就好的時候用 */
-    fun open(c: Context, p: Platform, room: String?, person: Person?): String? = open(c, p, room, person?.account(p))
+    fun open(c: Context, p: Platform, room: String?, person: Person?, copyName: Boolean = true): String? = open(c, p, room, person?.account(p), person?.name, copyName)
     /** 打開這一間；他有好幾個帳號又看不出是哪個時，只打開 App，免得開到另一個帳號 */
-    fun open(c: Context, r: ChatRoom, person: Person?, alone: Boolean): String? = open(c, Platform.of(r.platform)!!, r.id, Matcher.accountOf(person, r, alone))
+    fun open(c: Context, r: ChatRoom, person: Person?, alone: Boolean, copyName: Boolean = true): String? = open(c, Platform.of(r.platform)!!, r.id, Matcher.accountOf(person, r, alone), r.name, copyName)
 
-    /** 打開那個 App 的聊天室；沒有入口時，退而求其次打開個人頁或 App 首頁。 @return 給使用者看的說明，null 表示直接到聊天室 */
-    fun open(c: Context, p: Platform, room: String?, account: String?): String? {
+    /**
+     * 打開那個 App 的聊天室；沒有入口時，退而求其次打開個人頁或 App 首頁。
+     * LINE 通知入口失效時：會開到 LINE「聊天」分頁、自動複製聊天室名稱（除非 [copyName]=false），
+     * 若使用者有開啟「LINE 自動搜尋（無障礙）」則同時待命自動點搜尋並填入名稱。
+     * @return 給使用者看的說明，null 表示直接到聊天室
+     */
+    fun open(c: Context, p: Platform, room: String?, account: String?, searchName: String? = null, copyName: Boolean = true): String? {
         room?.let { entries[it] }?.open?.let { pi ->
             val opt = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
-            if (runCatching { pi.send(c, 0, null, null, null, null, opt) }.isSuccess) return null
+            val res = runCatching { pi.send(c, 0, null, null, null, null, opt) }
+            if (res.isSuccess) return null
+            if (res.exceptionOrNull() is PendingIntent.CanceledException) forget(room)
         }
         account?.let { webLink(p, it) }?.let { link ->
             if (p == Platform.SMS) { if (Phone.sms(c, link)) return null } else {
@@ -69,6 +76,22 @@ object ReplyHub {
                 // 先指定用那個 App 開，不行才交給瀏覽器
                 if (p.packages.any { start(c, Intent(view).setPackage(it)) } || start(c, view)) return null
             }
+        }
+        val query = searchName?.trim().orEmpty()
+        if (p == Platform.LINE && query.isNotEmpty() && Phone.installed(c, Platform.LINE)) {
+            if (copyName) com.kamaje122.kmpeople.ui.common.Clip.copySilent(c, query)
+            val auto = LineSearch.isEnabled(c)
+            if (auto) LineSearch.arm(query)
+            val chatTab = Intent(Intent.ACTION_VIEW, Uri.parse(LineSearch.CHAT_TAB_URI)).setPackage(LineSearch.LINE_PKG)
+            val launched = start(c, chatTab) || c.packageManager.getLaunchIntentForPackage(LineSearch.LINE_PKG)?.let { start(c, it) } == true
+            if (launched) {
+                return when {
+                    auto -> "正在 LINE 搜尋「$query」…" + if (copyName) "（也已複製名稱）" else ""
+                    copyName -> "已複製「$query」，到 LINE 搜尋貼上就好"
+                    else -> "已打開 LINE，請搜尋「$query」"
+                }
+            }
+            if (auto) LineSearch.clear()
         }
         for (pkg in p.packages) c.packageManager.getLaunchIntentForPackage(pkg)?.let { if (start(c, it)) return "已打開 ${p.label}，請自己點那個人" }
         return "這支手機沒有安裝 ${p.label}"
