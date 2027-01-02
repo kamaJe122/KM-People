@@ -51,7 +51,7 @@ class KmApp : Application() {
     val updater by lazy { UpdateManager(this) }
 
     // 開機後系統會為了讀通知而叫醒 App，所以在這裡排就夠了，不用要開機權限
-    override fun onCreate() { super.onCreate(); RealmShortcuts.sync(this, realms.current); if (settings.current.cloud) cloud.schedule(); if (settings.current.beeper) { beeper.watch(); beeper.poke() }; alerts.start(); alerts.catchUp(); quiet.check() }
+    override fun onCreate() { super.onCreate(); com.kamaje122.kmpeople.notify.ListenerService.ensureBound(this); RealmShortcuts.sync(this, realms.current); if (settings.current.cloud) cloud.schedule(); if (settings.current.beeper) { beeper.watch(); beeper.poke() }; alerts.start(); alerts.catchUp(); quiet.check() }
 
     /** 讓啟動畫面的底色跟 App 主題一致，夜間打開不會先閃一片白（Android 12 以上）。 */
     fun applyNightMode() {

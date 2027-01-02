@@ -136,7 +136,7 @@ fun SettingsPage(vm: MainViewModel, page: String, go: (String) -> Unit, back: ()
             when (page) {
                 "general" -> General(vm, s); "notion" -> Notion(vm, s, go); "notify" -> Notify(vm, s, go); "privacy" -> Privacy(vm, s)
                 "data" -> Data(vm, s, go); "update" -> { UpdateCard(vm); Block("") { SwitchRow("自動檢查更新", "一天一次，只通知不會自己安裝", s.autoUpdate) { on -> vm.set { it.copy(autoUpdate = on) } } } }
-                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); "replies" -> RepliesBlocks(vm, s); "remind" -> RemindBlocks(vm, s, go); "linesearch" -> LineSearchBlocks(); else -> About(vm)
+                "beeper" -> BeeperBlocks(vm, s); "maps" -> MapsBlocks(); "cloud" -> CloudBlocks(vm, s); "trace" -> TracePage(vm); "replies" -> RepliesBlocks(vm, s); "remind" -> RemindBlocks(vm, s, go); "linesearch" -> LineSearchBlocks(vm, s); else -> About(vm)
             }
         }
     }
@@ -333,18 +333,19 @@ private fun About(vm: MainViewModel) {
 }
 
 @Composable
-private fun LineSearchBlocks() {
+private fun LineSearchBlocks(vm: MainViewModel, s: AppSettings) {
     val ctx = LocalContext.current
     var enabled by remember { mutableStateOf(LineSearch.isEnabled(ctx)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = LineSearch.isEnabled(ctx) }
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     Block("不用開權限就已經有的功能") {
-        Text("✅ 自動複製名稱＋開到 LINE 聊天頁", fontWeight = FontWeight.Bold)
-        Text("LINE 通知附帶的直達入口重開手機或放久了會失效。失效時，KM 人脈會自動複製這個聊天室在 LINE 裡的名稱，並直接打開 LINE 的「聊天」分頁，你只要點上方搜尋欄 → 鍵盤貼上就能找到。", color = soft)
+        Text("✅ 通知欄還在就直接進去；失效時自動複製名稱", fontWeight = FontWeight.Bold)
+        Text("更新 App 或重開機後，原本留在記憶體裡的暫時入口會被系統清掉。只要通知還在通知欄會自動補回；已經滑掉的話，會自動複製這個聊天室的 LINE 名稱並打開 LINE「聊天」分頁。", color = soft)
     }
-    Block("進階：自動點搜尋並輸入名稱（無障礙）") {
-        Text(if (enabled) "✅ 已開啟「KM 人脈（LINE 自動搜尋）」" else "尚未開啟（可選）", fontWeight = FontWeight.Bold)
-        Text("打開後，只要入口失效，開到 LINE 時會自動幫你點上方搜尋欄、把聊天室名稱填進去，停在搜尋結果讓你直接點開。", color = soft)
+    Block("進階：自動搜尋並直接進聊天室（無障礙）") {
+        Text(if (enabled) "✅ 已開啟「KM 人脈（LINE 自動搜尋）」" else "尚未開啟（建議開啟，更新或重開機後也能直接進聊天室）", fontWeight = FontWeight.Bold)
+        Text("打開後，就算通知已經過期或更新完 App，點一下會自動幫你點 LINE 上方搜尋欄、填入聊天室名稱，找到完全同名的聊天室直接點進去。", color = soft)
+        SwitchRow("找到完全同名就自動點進去", "關掉的話會停在搜尋結果由你手動點開", s.lineAutoEnter) { on -> vm.set { it.copy(lineAutoEnter = on) } }
         KmButton(if (enabled) "管理無障礙設定" else "到無障礙設定開啟", { LineSearch.openSettings(ctx) }, Modifier.fillMaxWidth(), "🔍", if (enabled) Tone.OUTLINE else Tone.FILLED)
         if (Build.VERSION.SDK_INT >= 33 && !enabled) {
             Text("💡 Android 13 以上如果在無障礙清單裡看到「KM 人脈」是灰色不能開：先按下面進應用程式資訊 → 右上角 ⋮ →「允許受限制的設定」，再回來開就能打勾。", style = MaterialTheme.typography.bodySmall, color = soft)
@@ -353,7 +354,7 @@ private fun LineSearchBlocks() {
     }
     Block("隱私保護") {
         Text("・這個輔助服務只在系統設定裡限定「LINE」這一個 App，完全看不到其他 App。")
-        Text("・只有你剛從 KM 人脈點開 LINE 的 12 秒內才會作用一次，填完搜尋欄或回到 KM 人脈就立刻停止。")
+        Text("・只有你剛從 KM 人脈點開 LINE 的 12 秒內才會作用一次，進到聊天室或回到 KM 人脈就立刻停止。")
         Text("・不會讀取你的對話內容，也不會自動幫你傳訊息。")
     }
 }

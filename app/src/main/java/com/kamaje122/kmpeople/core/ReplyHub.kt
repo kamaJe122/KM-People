@@ -12,6 +12,9 @@ import android.os.Bundle
 import com.kamaje122.kmpeople.data.ChatRoom
 import com.kamaje122.kmpeople.data.Person
 import com.kamaje122.kmpeople.data.Platform
+import com.kamaje122.kmpeople.km
+import com.kamaje122.kmpeople.notify.ListenerService
+import com.kamaje122.kmpeople.notify.NotificationParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -21,20 +24,26 @@ object ReplyHub {
     class Entry(val open: PendingIntent?, val reply: PendingIntent?, val inputs: List<RemoteInput>)
 
     private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    /** 依「平台｜名稱」另外索引一份：匯入／Beeper／別名聊天室也能吃到通知欄還在的直達入口 */
+    private val byName = java.util.concurrent.ConcurrentHashMap<String, PendingIntent>()
     private val _live = MutableStateFlow<Set<String>>(emptySet())
     /** 目前可以直接回覆的聊天室 */
     val live: StateFlow<Set<String>> = _live
 
+    private fun nameKey(p: Platform, name: String): String = "${p.id}|${NotificationParser.fold(name)}"
+
     /** @param post 貼文互動：在那裡回覆是公開留言，所以不留回覆入口，免得私訊貼到大家看得到的地方 */
-    fun remember(room: String, n: Notification, post: Boolean = false) {
+    fun remember(room: String, n: Notification, post: Boolean = false, platform: Platform? = null, name: String = "") {
         val action = if (post) null else replyAction(n); val old = entries[room]
-        entries[room] = Entry(n.contentIntent ?: old?.open, action?.actionIntent ?: old?.reply, action?.remoteInputs?.toList() ?: old?.inputs.orEmpty())
+        val open = n.contentIntent ?: old?.open
+        entries[room] = Entry(open, action?.actionIntent ?: old?.reply, action?.remoteInputs?.toList() ?: old?.inputs.orEmpty())
+        if (open != null && platform != null && name.isNotBlank() && !post) byName[nameKey(platform, name)] = open
         _live.update { if (entries[room]?.reply != null) it + room else it }
     }
 
     fun canOpen(room: String) = entries[room]?.open != null
     fun forget(room: String) { entries.remove(room); _live.update { it - room } }
-    fun clear() { entries.clear(); _live.value = emptySet() }
+    fun clear() { entries.clear(); byName.clear(); _live.value = emptySet() }
 
     private fun replyAction(n: Notification): Notification.Action? {
         val all = (n.actions?.toList().orEmpty() + Notification.WearableExtender(n).actions).filter { a -> a.actionIntent != null && a.remoteInputs?.any { it.allowFreeFormInput } == true }
@@ -57,18 +66,32 @@ object ReplyHub {
     /** 打開這一間；他有好幾個帳號又看不出是哪個時，只打開 App，免得開到另一個帳號 */
     fun open(c: Context, r: ChatRoom, person: Person?, alone: Boolean, copyName: Boolean = true): String? = open(c, Platform.of(r.platform)!!, r.id, Matcher.accountOf(person, r, alone), r.name, copyName)
 
+    private fun trySend(c: Context, pi: PendingIntent): Result<Unit> {
+        val opt = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+        return runCatching { pi.send(c, 0, null, null, null, null, opt) }
+    }
+
     /**
-     * 打開那個 App 的聊天室；沒有入口時，退而求其次打開個人頁或 App 首頁。
+     * 打開那個 App 的聊天室；沒有入口時，先補掃一次通知欄還在的通知，仍沒有才退而求其次打開個人頁或 App 首頁。
      * LINE 通知入口失效時：會開到 LINE「聊天」分頁、自動複製聊天室名稱（除非 [copyName]=false），
-     * 若使用者有開啟「LINE 自動搜尋（無障礙）」則同時待命自動點搜尋並填入名稱。
+     * 若使用者有開啟「LINE 自動搜尋（無障礙）」則同時自動搜尋並點進同名聊天室。
      * @return 給使用者看的說明，null 表示直接到聊天室
      */
     fun open(c: Context, p: Platform, room: String?, account: String?, searchName: String? = null, copyName: Boolean = true): String? {
+        val query = searchName?.trim().orEmpty()
+        val nk = if (query.isNotEmpty()) nameKey(p, query) else ""
+        if ((room == null || entries[room]?.open == null) && (nk.isEmpty() || byName[nk] == null)) {
+            ListenerService.syncActiveIntents()
+        }
         room?.let { entries[it] }?.open?.let { pi ->
-            val opt = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
-            val res = runCatching { pi.send(c, 0, null, null, null, null, opt) }
+            val res = trySend(c, pi)
             if (res.isSuccess) return null
             if (res.exceptionOrNull() is PendingIntent.CanceledException) forget(room)
+        }
+        if (nk.isNotEmpty()) byName[nk]?.let { pi ->
+            val res = trySend(c, pi)
+            if (res.isSuccess) return null
+            if (res.exceptionOrNull() is PendingIntent.CanceledException) byName.remove(nk)
         }
         account?.let { webLink(p, it) }?.let { link ->
             if (p == Platform.SMS) { if (Phone.sms(c, link)) return null } else {
@@ -77,13 +100,14 @@ object ReplyHub {
                 if (p.packages.any { start(c, Intent(view).setPackage(it)) } || start(c, view)) return null
             }
         }
-        val query = searchName?.trim().orEmpty()
         if (p == Platform.LINE && query.isNotEmpty() && Phone.installed(c, Platform.LINE)) {
             if (copyName) com.kamaje122.kmpeople.ui.common.Clip.copySilent(c, query)
             val auto = LineSearch.isEnabled(c)
-            if (auto) LineSearch.arm(query)
-            val chatTab = Intent(Intent.ACTION_VIEW, Uri.parse(LineSearch.CHAT_TAB_URI)).setPackage(LineSearch.LINE_PKG)
-            val launched = start(c, chatTab) || c.packageManager.getLaunchIntentForPackage(LineSearch.LINE_PKG)?.let { start(c, it) } == true
+            val autoEnter = runCatching { c.km.settings.current.lineAutoEnter }.getOrDefault(true)
+            if (auto) LineSearch.arm(query, autoEnter = autoEnter)
+            val launched = LineSearch.CHAT_TAB_URIS.any { uri ->
+                start(c, Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(LineSearch.LINE_PKG))
+            } || c.packageManager.getLaunchIntentForPackage(LineSearch.LINE_PKG)?.let { start(c, it) } == true
             if (launched) {
                 return when {
                     auto -> "正在 LINE 搜尋「$query」…" + if (copyName) "（也已複製名稱）" else ""

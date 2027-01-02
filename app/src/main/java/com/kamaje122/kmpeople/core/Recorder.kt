@@ -91,7 +91,7 @@ class Recorder(private val app: KmApp) {
         }
         val watching = incoming > 0 && isOpen(room)
         dao.upsertRoom(room.copy(unread = if (watching) 0 else room.unread + incoming))
-        ReplyHub.remember(room.id, n, r.activity)
+        ReplyHub.remember(room.id, n, r.activity, platform, room.name)
         if (incoming > 0 && !watching && !r.activity) r.messages.last { !it.out }.let { app.alerts.message(room, it.sender, it.text) }
         if (!r.isGroup || Avatars.load(app, room.id) == null) Avatars.fromNotification(app, room.id, n)
         val who = room.personId?.let { dao.person(it)?.name }

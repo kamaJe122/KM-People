@@ -74,6 +74,8 @@ data class AppSettings(
     // 安靜時段：現在是哪一班（空的 = 不安靜）
     val shift: String = "",
     val shifts: List<Shift> = SHIFTS,
+    /** LINE 無障礙自動搜尋：找到完全同名的聊天室就直接點進去 */
+    val lineAutoEnter: Boolean = true,
 ) {
     val locked: Boolean get() = pinHash.isNotEmpty()
 
@@ -88,6 +90,7 @@ data class AppSettings(
         put("quickRow", quickRow); put("linkTitles", linkTitles); put("groupBy", groupBy)
         put("birthdayNotice", birthdayNotice); put("dueFields", JSONArray(dueFields.toList())); put("dueDays", dueDays); put("callNotice", callNotice)
         put("shift", shift); put("shifts", JSONArray(shifts.map { JSONObject().put("n", it.name).put("a", it.from).put("b", it.to) }))
+        put("lineAutoEnter", lineAutoEnter)
         own().let { o -> o.keys().forEach { put(it, o.get(it)) } }
     }
 
@@ -117,6 +120,7 @@ data class AppSettings(
                 replies(o) ?: d.replies, folders(o) ?: d.folders, searches(o) ?: d.searches, o.optBoolean("quickRow", true), o.optBoolean("linkTitles", true), o.optString("groupBy"),
                 o.optBoolean("birthdayNotice", true), o.optJSONArray("dueFields").strings()?.toSet() ?: d.dueFields, o.optInt("dueDays", d.dueDays).coerceIn(1, 365), o.optBoolean("callNotice", true),
                 o.optString("shift"), o.optJSONArray("shifts").objects()?.map { Shift(it.getString("n"), it.getInt("a"), it.getInt("b")) } ?: d.shifts,
+                o.optBoolean("lineAutoEnter", true),
             )
         }
     }
