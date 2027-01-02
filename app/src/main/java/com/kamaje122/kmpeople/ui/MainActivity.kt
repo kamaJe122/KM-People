@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         // 每一版第一次打開時，把還沒開的權限一次列出來（解鎖後、在首頁時才跳，不打斷教學和匯入）
                         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                             com.kamaje122.kmpeople.core.LineSearch.clear()
+                            com.kamaje122.kmpeople.notify.ListenerService.ensureBound(this@MainActivity)
                             if (stack.last() == "home" && AppPermissions.due(this@MainActivity) > 0) AppPermissions.open(this@MainActivity)
                         }
                         val page = stack.last(); val arg = page.substringAfter('/', "")
